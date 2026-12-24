@@ -12,8 +12,8 @@ export const DEFAULT_ZEBRA_CONFIG: ZebraPrinterConfig = {
   darkness: 20,
   printSpeed: 4,
   mediaType: 'thermal_transfer',
-  labelWidthMm: 80,
-  labelHeightMm: 50,
+  labelWidthMm: 57,
+  labelHeightMm: 20,
   marginMm: 2
 };
 
@@ -71,6 +71,10 @@ export async function initDatabase(): Promise<void> {
     });
   }
 
+  if (templates.length && !templates.some(t => t.id === "tpl-57x20-apache")) {
+    await saveTemplate({ ...INITIAL_TEMPLATES[0], isDefault: false });
+  }
+
   // Check settings
   const config = await getZebraConfig();
   if (!config) {
@@ -118,8 +122,9 @@ export async function savePiece(piece: Piece): Promise<void> {
     const tx = db.transaction('pieces', 'readwrite');
     const store = tx.objectStore('pieces');
     const request = store.put(piece);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => {db.close();resolve();};
+    tx.onerror = () => {db.close();reject(tx.error||request.error);};
+    tx.onabort = () => {db.close();reject(tx.error||new Error("No se pudo guardar el cambio."));};
   });
 }
 
@@ -142,8 +147,9 @@ export async function deletePiece(id: string): Promise<void> {
     const tx = db.transaction('pieces', 'readwrite');
     const store = tx.objectStore('pieces');
     const request = store.delete(id);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => {db.close();resolve();};
+    tx.onerror = () => {db.close();reject(tx.error||request.error);};
+    tx.onabort = () => {db.close();reject(tx.error||new Error("No se pudo guardar el cambio."));};
   });
 }
 
@@ -184,8 +190,9 @@ export async function saveTemplate(template: LabelTemplate): Promise<void> {
     const tx = db.transaction('templates', 'readwrite');
     const store = tx.objectStore('templates');
     const request = store.put(template);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => {db.close();resolve();};
+    tx.onerror = () => {db.close();reject(tx.error||request.error);};
+    tx.onabort = () => {db.close();reject(tx.error||new Error("No se pudo guardar el cambio."));};
   });
 }
 
@@ -195,8 +202,9 @@ export async function deleteTemplate(id: string): Promise<void> {
     const tx = db.transaction('templates', 'readwrite');
     const store = tx.objectStore('templates');
     const request = store.delete(id);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => {db.close();resolve();};
+    tx.onerror = () => {db.close();reject(tx.error||request.error);};
+    tx.onabort = () => {db.close();reject(tx.error||new Error("No se pudo guardar el cambio."));};
   });
 }
 
@@ -221,8 +229,9 @@ export async function recordPrintJob(job: PrintJob): Promise<void> {
     const tx = db.transaction('history', 'readwrite');
     const store = tx.objectStore('history');
     const request = store.put(job);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => {db.close();resolve();};
+    tx.onerror = () => {db.close();reject(tx.error||request.error);};
+    tx.onabort = () => {db.close();reject(tx.error||new Error("No se pudo guardar el cambio."));};
   });
 }
 
@@ -232,8 +241,9 @@ export async function clearPrintHistory(): Promise<void> {
     const tx = db.transaction('history', 'readwrite');
     const store = tx.objectStore('history');
     const request = store.clear();
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => {db.close();resolve();};
+    tx.onerror = () => {db.close();reject(tx.error||request.error);};
+    tx.onabort = () => {db.close();reject(tx.error||new Error("No se pudo guardar el cambio."));};
   });
 }
 
@@ -257,8 +267,9 @@ export async function saveZebraConfig(config: ZebraPrinterConfig): Promise<void>
     const tx = db.transaction('settings', 'readwrite');
     const store = tx.objectStore('settings');
     const request = store.put({ key: 'zebra_config', value: config });
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => {db.close();resolve();};
+    tx.onerror = () => {db.close();reject(tx.error||request.error);};
+    tx.onabort = () => {db.close();reject(tx.error||new Error("No se pudo guardar el cambio."));};
   });
 }
 

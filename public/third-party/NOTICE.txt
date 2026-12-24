@@ -1,0 +1,8 @@
+Label Studio Industrial — componentes de terceros incorporados
+occt-import-js 0.0.23 (OpenCascade import WebAssembly), LGPL-2.1:
+https://github.com/kovacsv/occt-import-js
+https://www.npmjs.com/package/occt-import-js/v/0.0.23
+Open CASCADE Technology (OCCT), licencia incluida.
+https://github.com/Open-Cascade-SAS/OCCT
+El módulo WASM se entrega como archivo separado; el lector se carga únicamente al importar STEP, IGES o BREP.
+bwip-js 4.11.4: https://github.com/metafloor/bwip-js

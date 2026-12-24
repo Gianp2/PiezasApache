@@ -1,3 +1,4 @@
+import { labelDrawingSvg, barcodeCanvas } from './labelDrawing.ts';
 import { jsPDF } from 'jspdf';
 import { LabelTemplate, Piece, LabelElement } from '../../types/index.ts';
 
@@ -38,6 +39,9 @@ export async function renderLabelToCanvas(
     const h = mmToPx(el.heightMm);
 
     ctx.save();
+    ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+    ctx.textAlign=el.textAlign||"left";
+    const tx=el.textAlign==="center"?x+w/2:el.textAlign==="right"?x+w:x;
 
     switch (el.type) {
       case 'code': {
@@ -47,7 +51,7 @@ export async function renderLabelToCanvas(
         ctx.font = `${el.fontWeight === 'bold' ? 'bold ' : ''}${fontPx}px "JetBrains Mono", monospace`;
         ctx.fillStyle = '#000000';
         ctx.textBaseline = 'top';
-        ctx.fillText(textVal, x, y);
+        ctx.fillText(textVal, tx, y, w);
         break;
       }
 
@@ -58,7 +62,7 @@ export async function renderLabelToCanvas(
         ctx.font = `${el.fontWeight === 'bold' ? '600 ' : '400 '}${fontPx}px "Plus Jakarta Sans", sans-serif`;
         ctx.fillStyle = '#111111';
         ctx.textBaseline = 'top';
-        ctx.fillText(textVal, x, y, w);
+        ctx.fillText(textVal, tx, y, w);
         break;
       }
 
@@ -69,7 +73,7 @@ export async function renderLabelToCanvas(
         ctx.font = `${el.fontWeight === 'bold' ? 'bold ' : 'normal '}${fontPx}px "Plus Jakarta Sans", sans-serif`;
         ctx.fillStyle = '#000000';
         ctx.textBaseline = 'top';
-        ctx.fillText(textVal, x, y, w);
+        ctx.fillText(textVal, tx, y, w);
         break;
       }
 
@@ -81,7 +85,7 @@ export async function renderLabelToCanvas(
         ctx.font = `${fontPx}px "JetBrains Mono", monospace`;
         ctx.fillStyle = '#333333';
         ctx.textBaseline = 'top';
-        ctx.fillText(dateStr, x, y);
+        ctx.fillText(dateStr, tx, y, w);
         break;
       }
 
@@ -92,7 +96,7 @@ export async function renderLabelToCanvas(
         ctx.font = `${el.fontWeight === 'bold' ? 'bold ' : '500 '}${fontPx}px "JetBrains Mono", monospace`;
         ctx.fillStyle = '#000000';
         ctx.textBaseline = 'top';
-        ctx.fillText(textVal, x, y);
+        ctx.fillText(textVal, tx, y, w);
         break;
       }
 
@@ -117,18 +121,18 @@ export async function renderLabelToCanvas(
 
       case 'drawing': {
         if (piece.rawSvg) {
-          await drawSvgToContext(ctx, piece.rawSvg, x, y, w, h, el.invertColors || false);
+          await drawSvgToContext(ctx, labelDrawingSvg(piece.rawSvg, el.rotation,el.strokeWidthMm,el.widthMm,el.heightMm), x, y, w, h, el.invertColors || false);
         }
         break;
       }
 
-      case 'barcode': {
-        drawRealisticBarcode(ctx, piece.code || '12345678', x, y, w, h, el.includeTextUnderBarcode !== false, scaleFactor);
-        break;
-      }
-
+      case 'barcode':
       case 'qrcode': {
-        drawRealisticQrCode(ctx, piece.code || 'LABEL-STUDIO', x, y, w, h);
+        const symbol = await barcodeCanvas(el,piece.code);
+        const ratio = Math.min(w/symbol.width,h/symbol.height);
+        const sw = symbol.width*ratio, sh=symbol.height*ratio;
+        ctx.imageSmoothingEnabled=false;
+        ctx.drawImage(symbol,x+(w-sw)/2,y+(h-sh)/2,sw,sh);
         break;
       }
     }
@@ -148,7 +152,7 @@ function drawSvgToContext(
   h: number,
   invert: boolean
 ): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     // Add black stroke styling
     const styledSvg = svgString.includes('stroke=')
       ? svgString
@@ -178,122 +182,13 @@ function drawSvgToContext(
 
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      resolve();
+      reject(new Error("No se pudo renderizar la geometría de la pieza."));
     };
 
     img.src = url;
   });
 }
 
-function drawRealisticBarcode(
-  ctx: CanvasRenderingContext2D,
-  code: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  showText: boolean,
-  scale: number
-) {
-  const textSpace = showText ? 14 * scale : 0;
-  const barHeight = Math.max(10, h - textSpace);
-
-  // Generate deterministic bar pattern based on code characters
-  const seed = code.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  const barCount = 45;
-  const barWidth = w / barCount;
-
-  ctx.fillStyle = '#000000';
-
-  // Guard quiet zones
-  let currentX = x + barWidth * 2;
-  const endX = x + w - barWidth * 2;
-
-  // Start guard bars
-  ctx.fillRect(currentX, y, barWidth * 1.5, barHeight);
-  currentX += barWidth * 2.5;
-
-  let patternIdx = seed % 7;
-  while (currentX < endX - barWidth * 4) {
-    const isThick = ((currentX * 13 + patternIdx * 7) % 11) > 5;
-    const thickness = isThick ? barWidth * 1.8 : barWidth * 0.9;
-    ctx.fillRect(currentX, y, thickness, barHeight);
-    currentX += thickness + barWidth * (1 + ((patternIdx % 3) * 0.4));
-    patternIdx++;
-  }
-
-  // End guard bars
-  ctx.fillRect(endX - barWidth * 2, y, barWidth * 1.5, barHeight);
-
-  if (showText) {
-    ctx.font = `600 ${10 * scale}px "JetBrains Mono", monospace`;
-    ctx.fillStyle = '#000000';
-    ctx.textAlign = 'center';
-    ctx.fillText(code, x + w / 2, y + barHeight + 11 * scale);
-  }
-}
-
-function drawRealisticQrCode(
-  ctx: CanvasRenderingContext2D,
-  data: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number
-) {
-  const size = Math.min(w, h);
-  const offsetX = x + (w - size) / 2;
-  const offsetY = y + (h - size) / 2;
-
-  const modules = 21; // Standard Version 1 QR matrix
-  const cellSize = size / modules;
-
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(offsetX, offsetY, size, size);
-
-  ctx.fillStyle = '#000000';
-
-  // Draw 3 Position Detection Patterns (Corners)
-  const drawFinder = (fx: number, fy: number) => {
-    // Outer 7x7 box
-    ctx.fillRect(fx, fy, cellSize * 7, cellSize * 7);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(fx + cellSize, fy + cellSize, cellSize * 5, cellSize * 5);
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(fx + cellSize * 2, fy + cellSize * 2, cellSize * 3, cellSize * 3);
-  };
-
-  drawFinder(offsetX, offsetY);
-  drawFinder(offsetX + (modules - 7) * cellSize, offsetY);
-  drawFinder(offsetX, offsetY + (modules - 7) * cellSize);
-
-  // Timing patterns
-  for (let i = 8; i < modules - 8; i += 2) {
-    ctx.fillRect(offsetX + i * cellSize, offsetY + 6 * cellSize, cellSize, cellSize);
-    ctx.fillRect(offsetX + 6 * cellSize, offsetY + i * cellSize, cellSize, cellSize);
-  }
-
-  // Deterministic data dots
-  const hash = data.split('').reduce((acc, c, i) => acc ^ (c.charCodeAt(0) << (i % 8)), 1337);
-  for (let r = 0; r < modules; r++) {
-    for (let c = 0; c < modules; c++) {
-      // Avoid finder patterns
-      if ((r < 8 && c < 8) || (r < 8 && c >= modules - 8) || (r >= modules - 8 && c < 8)) {
-        continue;
-      }
-      if (r === 6 || c === 6) continue;
-
-      const dotVal = (hash * (r + 1) * 31 + c * 17) % 7;
-      if (dotVal === 1 || dotVal === 3 || dotVal === 5) {
-        ctx.fillRect(offsetX + c * cellSize, offsetY + r * cellSize, cellSize * 0.95, cellSize * 0.95);
-      }
-    }
-  }
-}
-
-/**
- * Exports a single label as PDF with real physical millimeter dimensions
- */
 export async function exportLabelPdf(
   template: LabelTemplate,
   piece: Piece,

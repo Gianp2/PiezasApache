@@ -60,10 +60,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4 sm:pb-5">
         <div>
           <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-            Control de Rotulado Industrial
+            Piezas y etiquetas
           </h1>
           <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-0.5 sm:mt-1">
-            Generación y despacho de etiquetas térmicas con geometría técnica real para piezas metálicas.
+            Importá un plano, prepará la etiqueta e imprimí.
           </p>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
@@ -95,7 +95,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {pieces.length}
           </div>
           <div className="text-[10px] sm:text-xs text-neutral-400 dark:text-neutral-500 mt-0.5 sm:mt-1 truncate">
-            Almacenadas en IndexedDB
+            En la biblioteca de esta PC
           </div>
         </div>
 
@@ -245,10 +245,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       onClick={() => onSelectPieceForEditor(p)}
                       className="w-11 h-11 sm:w-12 sm:h-12 rounded border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 flex items-center justify-center p-1 cursor-pointer shrink-0"
                     >
-                      <div 
+                      <img
                         className="w-full h-full flex items-center justify-center text-neutral-800 dark:text-neutral-200"
-                        dangerouslySetInnerHTML={{ __html: p.rawSvg }}
-                      />
+                        src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
                     </div>
                     
                     <div className="min-w-0">

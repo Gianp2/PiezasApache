@@ -8,8 +8,10 @@ interface ConnectorResponse {
 }
 
 /** Devuelve una imagen real exportada desde SolidWorks, nunca una geometría ficticia. */
-export async function requestSolidWorksConversion(file: File): Promise<File> {
-  if (!/\.sldprt$/i.test(file.name)) throw new Error("Seleccioná un archivo .SLDPRT válido.");
+const conversionCache=new WeakMap<File,Promise<File>>();
+export function requestSolidWorksConversion(file: File):Promise<File>{let task=conversionCache.get(file);if(!task){task=convert(file);conversionCache.set(file,task);task.catch(()=>conversionCache.delete(file))}return task}
+async function convert(file: File): Promise<File> {
+  if (!/\.sld(prt|asm|drw)$/i.test(file.name)) throw new Error("Seleccioná una pieza, ensamblaje o dibujo de SolidWorks.");
   const formData = new FormData();
   formData.append("file", file, file.name);
   let response: Response;
@@ -29,5 +31,5 @@ export async function requestSolidWorksConversion(file: File): Promise<File> {
     throw new Error(result.message || `No se pudo convertir la pieza (HTTP ${response.status}).`);
   const raw = atob(result.imageBase64);
   const bytes = Uint8Array.from(raw, char => char.charCodeAt(0));
-  return new File([bytes], file.name.replace(/\.sldprt$/i, ".png"), { type: "image/png" });
+  return new File([bytes], file.name.replace(/\.sld(prt|asm|drw)$/i, ".png"), { type: "image/png" });
 }

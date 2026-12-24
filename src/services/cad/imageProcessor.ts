@@ -8,6 +8,7 @@ export interface ImageProcessingOptions {
 
 export interface ProcessedImageResult {
   dataUrl: string;
+  sourceDataUrl: string;
   svg: string;
   width: number;
   height: number;
@@ -41,14 +42,17 @@ export async function processImageFile(
     srcH = Math.min(img.height - srcY, options.cropRect.height * img.height);
   }
 
-  canvas.width = Math.round(srcW);
-  canvas.height = Math.round(srcH);
+  if (!Number.isFinite(srcW) || !Number.isFinite(srcH) || srcW < 1 || srcH < 1) throw new Error('El recorte está vacío.');
+  const scale = Math.min(1, 2400 / Math.max(srcW, srcH));
+  canvas.width = Math.max(1, Math.round(srcW * scale));
+  canvas.height = Math.max(1, Math.round(srcH * scale));
 
   // Fill canvas with white background
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, canvas.width, canvas.height);
 
+  const sourceDataUrl = canvas.toDataURL("image/png");
   // Apply Pixel Filters
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = imgData.data;
@@ -56,6 +60,7 @@ export async function processImageFile(
   // Contrast factor
   const contrastFactor = (259 * (options.contrast + 255)) / (255 * (259 - options.contrast));
 
+  let blackPixels = 0;
   for (let i = 0; i < data.length; i += 4) {
     let r = data[i];
     let g = data[i + 1];
@@ -77,12 +82,14 @@ export async function processImageFile(
       binary = 255 - binary;
     }
 
+    if (binary === 0) blackPixels++;
     data[i] = binary;
     data[i + 1] = binary;
     data[i + 2] = binary;
     data[i + 3] = 255;
   }
 
+  if (!blackPixels || blackPixels === data.length / 4) throw new Error("La imagen no contiene un contorno distinguible con estos ajustes.");
   ctx.putImageData(imgData, 0, 0);
 
   // Trim excess white margins if requested
@@ -101,6 +108,7 @@ export async function processImageFile(
 
   return {
     dataUrl: finalDataUrl,
+    sourceDataUrl,
     svg,
     width: finalCanvas.width,
     height: finalCanvas.height

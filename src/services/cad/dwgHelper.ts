@@ -21,7 +21,7 @@ export async function inspectDwgFile(file: File): Promise<DwgInspectionResult> {
     const bytes = new Uint8Array(buffer);
     const headerStr = String.fromCharCode(...bytes.slice(0, 6));
 
-    if (headerStr.startsWith('AC')) {
+    if (/^AC10\d{2}$/.test(headerStr)) {
       const versionName = DWG_VERSION_MAP[headerStr] || 'Formato AutoCAD DWG propietario';
       return {
         isDwg: true,

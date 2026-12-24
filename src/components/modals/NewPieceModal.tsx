@@ -16,14 +16,15 @@ import {
 import { Piece, LabelTemplate, CadLayer } from '../../types/index.ts';
 import { planRecognizer } from '../../services/cad/universalRecognizer.ts';
 import { DetectionResult, NormalizedDrawing } from '../../services/cad/types.ts';
-import { SAMPLE_SVG_FLANGE, SAMPLE_SVG_BRACKET } from '../../services/sampleData.ts';
+import {CropDrawingModal} from '../editor/CropDrawingModal.tsx';
+import {svgToPreviewDataUrl} from '../../services/cad/adapters/dxfAdapter.ts';
 import { useScrollLock } from '../../services/scrollLock.ts';
 
 interface NewPieceModalProps {
   isOpen: boolean;
   onClose: () => void;
   templates: LabelTemplate[];
-  onPieceCreated: (piece: Piece, targetTemplateId?: string) => void;
+  onPieceCreated: (piece: Piece, targetTemplateId?: string) => Promise<void>;
 }
 
 export const NewPieceModal: React.FC<NewPieceModalProps> = ({
@@ -45,11 +46,12 @@ export const NewPieceModal: React.FC<NewPieceModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadSequence = useRef(0);
 
+  const [cropOpen,setCropOpen]=useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [code, setCode] = useState<string>('');
   const [name, setName] = useState<string>('');
-  const [material, setMaterial] = useState<string>('Acero Inoxidable AISI 304');
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(templates[0]?.id || '');
+  const [material, setMaterial] = useState<string>('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>((templates.find(t => t.isDefault) || templates[0])?.id || '');
   const [notes, setNotes] = useState<string>('');
 
   // Universal recognition state
@@ -132,6 +134,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
     if (!file || !normalizedDrawing) return;
     const requestId = ++uploadSequence.current;
     setIsProcessing(true);
+    setErrorMessage(null);
     const updated = activeCadLayers.map((l) =>
       l.name === layerName ? { ...l, visible: !l.visible } : l
     );
@@ -144,9 +147,9 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
       const { drawing } = await planRecognizer.recognizeAndProcess(file, file.name, {
         activeLayers: activeMap
       });
-      if (requestId === uploadSequence.current) setNormalizedDrawing(drawing);
+      if (requestId === uploadSequence.current) {setNormalizedDrawing(drawing);setActiveCadLayers(drawing.layers||[]);}
     } catch (e) {
-      if (requestId === uploadSequence.current) setErrorMessage(e instanceof Error ? e.message : String(e));
+      if (requestId === uploadSequence.current) {setErrorMessage(e instanceof Error ? e.message : String(e));setActiveCadLayers(normalizedDrawing.layers||[]);}
     } finally {
       if (requestId === uploadSequence.current) setIsProcessing(false);
     }
@@ -155,6 +158,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
   const handlePdfPageChange = async (newPage: number) => {
     if (!file) return;
     const requestId = ++uploadSequence.current;
+    setErrorMessage(null);
     setPdfPage(newPage);
     setIsProcessing(true);
     try {
@@ -171,6 +175,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
   };
 
   const handleThresholdChange = async (newVal: number) => {
+    setErrorMessage(null);
     setThreshold(newVal);
     if (!file) return;
     const requestId = ++uploadSequence.current;
@@ -188,72 +193,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
     }
   };
 
-  const loadSamplePreset = (type: 'flange' | 'bracket') => {
-    ++uploadSequence.current;
-    setFile(null);
-    setErrorMessage(null);
-    if (type === 'flange') {
-      const drawing: NormalizedDrawing = {
-        format: 'dxf',
-        rawSvg: SAMPLE_SVG_FLANGE,
-        previewDataUrl: '',
-        bounds: { minX: 4, minY: 4, maxX: 96, maxY: 96, width: 92, height: 92 },
-        layers: [
-          { name: 'CONTORNO_PIEZA', visible: true, entityCount: 9, isDimensionOrText: false },
-          { name: 'COTAS_MEDIDAS', visible: false, entityCount: 16, isDimensionOrText: true }
-        ],
-        entityCount: 9,
-        holeCount: 9,
-        autoCode: 'BRD-M100-INOX',
-        autoName: 'Brida Ciega ANSI B16.5',
-        originalFileName: 'DEMOSTRACION_BRIDA.svg',
-        fileSizeBytes: 24500,
-        warnings: []
-      };
-      setNormalizedDrawing(drawing);
-      setCode('BRD-M100-INOX');
-      setName('Brida Ciega ANSI B16.5');
-      setMaterial('Acero Inoxidable AISI 316L');
-      setActiveCadLayers(drawing.layers || []);
-      setDetectionResult({
-        detectedFormat: 'dxf',
-        isExtensionMismatch: false,
-        confidence: 1.0,
-        signatureDesc: 'Dibujo ilustrativo de demostración, no importado'
-      });
-    } else {
-      const drawing: NormalizedDrawing = {
-        format: 'dxf',
-        rawSvg: SAMPLE_SVG_BRACKET,
-        previewDataUrl: '',
-        bounds: { minX: 10, minY: 10, maxX: 110, maxY: 75, width: 100, height: 65 },
-        layers: [
-          { name: 'CORTE_EXTERIOR', visible: true, entityCount: 5, isDimensionOrText: false },
-          { name: 'COTAS_CENTROS', visible: false, entityCount: 12, isDimensionOrText: true }
-        ],
-        entityCount: 5,
-        holeCount: 3,
-        autoCode: 'SOPORTE-ANG-V5',
-        autoName: 'Soporte Angular Reforzado',
-        originalFileName: 'DEMOSTRACION_SOPORTE.svg',
-        fileSizeBytes: 18200,
-        warnings: []
-      };
-      setNormalizedDrawing(drawing);
-      setCode('SOPORTE-ANG-V5');
-      setName('Soporte Angular Reforzado');
-      setMaterial('Aluminio 6082-T6');
-      setActiveCadLayers(drawing.layers || []);
-      setDetectionResult({
-        detectedFormat: 'dxf',
-        isExtensionMismatch: false,
-        confidence: 1.0,
-        signatureDesc: 'Dibujo ilustrativo de demostración, no importado'
-      });
-    }
-  };
-
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isProcessing || errorMessage || !code.trim() || !normalizedDrawing || !normalizedDrawing.rawSvg) return;
 
@@ -268,8 +208,8 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
     );
 
     piece.material = material;
-    onPieceCreated(piece, selectedTemplateId);
-    onClose();
+    setIsProcessing(true);
+    try { await onPieceCreated(piece, selectedTemplateId); onClose(); } catch { setErrorMessage("No se pudo guardar la pieza. Revisá el almacenamiento."); } finally { setIsProcessing(false); }
   };
 
   if (!isOpen) return null;
@@ -323,7 +263,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
               ref={fileInputRef}
               type="file"
               onChange={(e) => {
-                if (e.target.files?.[0]) handleFileDropOrSelect(e.target.files[0]);
+                if (e.target.files?.[0]) handleFileDropOrSelect(e.target.files[0]);e.target.value="";
               }}
               className="hidden"
             />
@@ -331,35 +271,12 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
               <Upload className="w-5 h-5" />
             </div>
             <div className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
-              {file ? file.name : 'Arrastrá una pieza (DXF, SVG, PDF, PNG, JPG, BMP o SLDPRT con conector)'}
+              {file ? file.name : 'Arrastrá un plano o hacé clic para buscarlo'}
             </div>
             <div className="text-[11px] text-neutral-400 mt-1">
-              DXF ASCII, SVG, PDF e imágenes se procesan localmente. DWG requiere exportación a DXF; SLDPRT requiere SolidWorks y el conector Windows.
+              DXF, SVG, PDF, imágenes, STL, OBJ, STEP, IGES y BREP. DWG y SolidWorks con conector local.
             </div>
           </div>
-
-          {/* Quick preset buttons if no file loaded */}
-          {!file && !normalizedDrawing && (
-            <div className="flex items-center justify-between text-xs p-3 bg-neutral-50 dark:bg-neutral-950 rounded-lg border border-neutral-200 dark:border-neutral-800">
-              <span className="text-neutral-500">Solo demostración (no son piezas importadas):</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => loadSamplePreset('flange')}
-                  className="px-2.5 py-1 rounded bg-neutral-200 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-medium hover:bg-neutral-300 transition-colors"
-                >
-                  Brida ANSI Inox
-                </button>
-                <button
-                  type="button"
-                  onClick={() => loadSamplePreset('bracket')}
-                  className="px-2.5 py-1 rounded bg-neutral-200 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-medium hover:bg-neutral-300 transition-colors"
-                >
-                  Soporte Angular CNC
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* Processing Indicator */}
           {isProcessing && (
@@ -409,16 +326,16 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
                 {/* SVG Geometry Preview */}
                 <div>
                   <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 block mb-1.5">
-                    Contorno Vectorial Normalizado
+                    Vista de la pieza
                   </span>
                   <div className="h-44 bg-neutral-50 dark:bg-neutral-950 rounded-lg border border-neutral-200 dark:border-neutral-800 p-3 flex items-center justify-center">
-                    <div
+                    <img
                       className="w-full h-full flex items-center justify-center text-neutral-950 dark:text-neutral-50 [&>svg]:w-full [&>svg]:h-full"
-                      dangerouslySetInnerHTML={{ __html: normalizedDrawing.rawSvg }}
-                    />
+                      src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(normalizedDrawing.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
                   </div>
+                  <button type="button" onClick={()=>setCropOpen(true)} disabled={isProcessing} className="w-full mt-2 rounded-lg border border-blue-300 text-blue-600 dark:text-blue-400 px-3 py-2 text-xs font-semibold">Recortar vista de la pieza</button>
                   <div className="text-[10px] font-mono text-neutral-400 mt-1 flex justify-between">
-                    <span>{Math.round(normalizedDrawing.bounds.width)} × {Math.round(normalizedDrawing.bounds.height)} mm</span>
+                    <span>{Math.round(normalizedDrawing.bounds.width)} × {Math.round(normalizedDrawing.bounds.height)} {normalizedDrawing.sourceDxf ? "u. CAD" : normalizedDrawing.sourceImageDataUrl ? "px" : "u."}</span>
                     {normalizedDrawing.holeCount !== undefined && (
                       <span>{normalizedDrawing.holeCount} orificio(s) detectado(s)</span>
                     )}
@@ -429,7 +346,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
                 <div className="space-y-3">
                   
                   {/* DXF Layer Selector */}
-                  {normalizedDrawing.format === 'dxf' && (
+                  {normalizedDrawing.sourceDxf && (
                     <div>
                       <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 block mb-1">
                         Capas CAD ({activeCadLayers.length})
@@ -460,6 +377,16 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
                     </div>
                   )}
 
+                  {normalizedDrawing.meshView && <label className="block space-y-1 text-xs"><span className="font-semibold">Vista del modelo 3D</span>
+                    <select className="w-full rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-2"
+                      disabled={isProcessing} value={normalizedDrawing.meshView}
+                      onChange={async e=>{if(!file)return;const requestId=++uploadSequence.current;setIsProcessing(true);setErrorMessage(null);try{
+                        const {drawing}=await planRecognizer.recognizeAndProcess(file,file.name,{meshView:e.target.value as import('../../services/cad/meshGeometry.ts').MeshView});
+                        if(requestId===uploadSequence.current)setNormalizedDrawing(drawing);
+                      }catch(err){if(requestId===uploadSequence.current)setErrorMessage(err instanceof Error?err.message:'Vista no disponible');}finally{if(requestId===uploadSequence.current)setIsProcessing(false);}}}>
+                      <option value="isometric">Isométrica</option><option value="front">Frontal</option><option value="top">Superior</option><option value="right">Lateral</option>
+                    </select>
+                  </label>}
                   {/* PDF Page Selector */}
                   {normalizedDrawing.format === 'pdf' && normalizedDrawing.pdfMetadata && (
                     <div className="space-y-2 text-xs">
@@ -483,7 +410,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
                   )}
 
                   {/* Image / Raster Threshold Slider */}
-                  {(['png', 'jpg', 'bmp', 'pdf'].includes(normalizedDrawing.format)) && (
+                  {(['png', 'jpg', 'bmp', 'pdf', 'webp', 'gif'].includes(normalizedDrawing.format)) && (
                     <div className="space-y-1.5 text-xs">
                       <div className="flex justify-between">
                         <span className="font-semibold text-neutral-700 dark:text-neutral-300">
@@ -496,7 +423,10 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
                         min="50"
                         max="220"
                         value={threshold}
-                        onChange={(e) => handleThresholdChange(Number(e.target.value))}
+                        disabled={isProcessing}
+                        onChange={(e) => setThreshold(Number(e.target.value))}
+                        onPointerUp={() => handleThresholdChange(threshold)}
+                        onKeyUp={() => handleThresholdChange(threshold)}
                         className="w-full"
                       />
                       <span className="text-[10px] text-neutral-400 block">
@@ -609,6 +539,10 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
         </form>
 
       </div>
+      {cropOpen&&normalizedDrawing&&<CropDrawingModal source={normalizedDrawing.sourceSvg||normalizedDrawing.rawSvg} initialRegion={normalizedDrawing.cropRegion} onClose={()=>setCropOpen(false)} onApply={async(svg,region,w,h)=>{
+        const previewDataUrl=await svgToPreviewDataUrl(svg);
+        setNormalizedDrawing(old=>old?{...old,sourceSvg:old.sourceSvg||old.rawSvg,rawSvg:svg,cropRegion:region,previewDataUrl,bounds:{minX:0,minY:0,maxX:w,maxY:h,width:w,height:h}}:old);setCropOpen(false);
+      }}/>}
     </div>
   );
 };

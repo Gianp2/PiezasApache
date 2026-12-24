@@ -40,6 +40,7 @@ import { generateZpl } from './services/zpl/zplGenerator.ts';
 import { downloadZplFile } from './services/zebra/zebraBrowserPrint.ts';
 
 export default function App() {
+  const [initializationError,setInitializationError]=useState(false);
   const [isInitialized, setIsInitialized] = useState<boolean>(false);
   const [currentView, setCurrentView] = useState<NavView>('dashboard');
   const [pieces, setPieces] = useState<Piece[]>([]);
@@ -55,6 +56,8 @@ export default function App() {
   // Global modals
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
   const [isNewPieceModalOpen, setIsNewPieceModalOpen] = useState<boolean>(false);
+  const [modalCopies,setModalCopies]=useState(1);
+  const [modalTemplate,setModalTemplate]=useState<LabelTemplate|null>(null);
   const [modalTargetPiece, setModalTargetPiece] = useState<Piece | null>(null);
 
   // Dark mode
@@ -99,7 +102,7 @@ export default function App() {
         const status = await checkZebraBrowserPrint(loadedConfig.browserPrintUrl);
         setZebraStatus(status);
       } catch (err) {
-        console.error('Error initializing Label Studio Industrial DB:', err);
+        console.error('Error initializing Label Studio Industrial DB:', err);setInitializationError(true);
       } finally {
         setIsInitialized(true);
       }
@@ -126,6 +129,8 @@ export default function App() {
   // Direct print piece shortcut
   const handleQuickPrintPiece = (piece: Piece, copies: number = 1) => {
     setModalTargetPiece(piece);
+    setModalCopies(copies);
+    setModalTemplate(templates.find(t=>t.id===piece.templateId)||templates.find(t=>t.isDefault)||currentTemplate);
     setIsPrintModalOpen(true);
   };
 
@@ -173,8 +178,8 @@ export default function App() {
     await deletePiece(id);
     const updated = await getAllPieces();
     setPieces(updated);
-    if (currentPiece?.id === id && updated.length > 0) {
-      setCurrentPiece(updated[0]);
+    if (currentPiece?.id === id) {
+      setCurrentPiece(updated[0]||null);
     }
   };
 
@@ -318,21 +323,22 @@ export default function App() {
   // Direct editor actions
   const handleEditorDownloadZpl = async () => {
     if (!currentTemplate || !currentPiece) return;
-    const zpl = await generateZpl(currentTemplate, currentPiece);
-    downloadZplFile(zpl, `etiqueta_${currentPiece.code}_${currentTemplate.widthMm}x${currentTemplate.heightMm}mm.zpl`);
+    try {const zpl = await generateZpl(currentTemplate, currentPiece,{darkness:zebraConfig?.darkness,printSpeed:zebraConfig?.printSpeed});
+    downloadZplFile(zpl, `etiqueta_${currentPiece.code}_${currentTemplate.widthMm}x${currentTemplate.heightMm}mm.zpl`);}catch(e){alert(e instanceof Error?e.message:"No se pudo exportar la etiqueta.");}
   };
 
   const handleEditorExportPdf = async () => {
     if (!currentTemplate || !currentPiece) return;
-    await exportLabelPdf(currentTemplate, currentPiece, 1);
+    try{await exportLabelPdf(currentTemplate, currentPiece, 1)}catch(e){alert(e instanceof Error?e.message:"No se pudo exportar la etiqueta.");}
   };
 
   const handleEditorExportPng = async () => {
     if (!currentTemplate || !currentPiece) return;
-    await downloadLabelPng(currentTemplate, currentPiece);
+    try{await downloadLabelPng(currentTemplate, currentPiece)}catch(e){alert(e instanceof Error?e.message:"No se pudo exportar la etiqueta.");}
   };
 
-  if (!isInitialized || !zebraConfig || !currentTemplate || !currentPiece) {
+  if(initializationError)return <div className="min-h-screen flex items-center justify-center p-5"><div className="text-center"><h2 className="font-bold text-xl">No se pudo abrir la biblioteca local</h2><p className="text-sm mt-2">Revisá los permisos de almacenamiento del navegador y volvé a intentar.</p><button className="mt-4 rounded-lg bg-black text-white p-3" onClick={()=>location.reload()}>Reintentar</button></div></div>;
+  if (!isInitialized || !zebraConfig || !currentTemplate ) {
     return (
       <div className="min-h-screen bg-neutral-100 dark:bg-neutral-950 flex flex-col items-center justify-center p-4">
         <div className="w-8 h-8 rounded-lg bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 flex items-center justify-center font-bold text-base shadow-sm animate-pulse mb-3">
@@ -373,17 +379,22 @@ export default function App() {
           />
         )}
 
-        {currentView === 'editor' && (
+        {currentView === 'editor' && !currentPiece && (
+          <div className="m-6 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-12 text-center"><h2 className="text-xl font-semibold">Importá tu primera pieza</h2><p className="text-sm text-neutral-500 mt-2">Necesitás un plano para preparar la etiqueta.</p><button className="mt-5 bg-neutral-900 dark:bg-white dark:text-neutral-900 text-white rounded-lg px-5 py-3" onClick={() => setIsNewPieceModalOpen(true)}>Importar plano</button></div>
+        )}
+        {currentView === 'editor' && currentPiece && (
           <EditorView
             currentPiece={currentPiece}
             pieces={pieces}
-            onSelectPiece={setCurrentPiece}
+            onSelectPiece={handleSelectPieceForEditor}
+            templates={templates}
+            onSelectTemplate={setCurrentTemplate}
             currentTemplate={currentTemplate}
             onUpdateTemplate={handleUpdateTemplate}
             onSaveTemplateAsNew={handleSaveTemplateAsNew}
             onUpdatePiece={handleUpdatePiece}
             onOpenPrintModal={() => {
-              setModalTargetPiece(currentPiece);
+              setModalTargetPiece(currentPiece);setModalTemplate(currentTemplate);setModalCopies(1);
               setIsPrintModalOpen(true);
             }}
             onDownloadZpl={handleEditorDownloadZpl}
@@ -448,15 +459,17 @@ export default function App() {
       </main>
 
       {/* Global Print Modal */}
-      {isPrintModalOpen && (
+      {isPrintModalOpen && (modalTargetPiece || currentPiece) && (
         <PrintModal
           isOpen={isPrintModalOpen}
           onClose={() => {
             setIsPrintModalOpen(false);
-            setModalTargetPiece(null);
+            setModalTargetPiece(null);setModalTemplate(null);
           }}
-          piece={modalTargetPiece || currentPiece}
-          template={currentTemplate}
+          piece={(modalTargetPiece || currentPiece)!}
+          template={modalTemplate||currentTemplate}
+          initialCopies={modalCopies}
+          zebraConfig={zebraConfig}
           zebraStatus={zebraStatus}
           onRecordPrintJob={handleRecordPrintJob}
         />

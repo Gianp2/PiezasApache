@@ -9,7 +9,7 @@ export interface ParsedDxfResult {
   unsupportedEntities: string[];
 }
 
-const AUXILIARY = /(dim|cota|text|annot|defpoints|title|marco|rotulo|hatch|sombreado|cuadro|rev|stamp|axis|eje|centerline)/i;
+const AUXILIARY = /(dim|cota|text|annot|defpoints|title|marco|rotulo|hatch|tramado|sombreado|formato|format|logo|cuadro|rev|stamp|axis|eje|centerline)/i;
 type Point = { x: number; y: number; bulge?: number };
 type Matrix = [number, number, number, number, number, number];
 const ID: Matrix = [1, 0, 0, 1, 0, 0];
@@ -53,8 +53,8 @@ export function parseDxfContent(dxfText: string, activeLayers?: Record<string, b
     if (depth > 8) { unsupported.add('BLOQUES_ANIDADOS'); return; }
     for (const e of entities) {
       const layer = e.layer && e.layer !== '0' ? e.layer : inherited;
-      if (!visible(layer) || e.visible === false) continue;
-      if (['TEXT','MTEXT','DIMENSION','HATCH','ATTDEF','ATTRIB','LEADER','IMAGE'].includes(e.type)) continue;
+      if (!visible(layer) || e.visible === false || e.inPaperSpace === true) continue;
+      if (['TEXT','MTEXT','DIMENSION','HATCH','ATTDEF','ATTRIB','LEADER','VIEWPORT'].includes(e.type)) continue;
       if (e.type === 'INSERT') {
         const block = doc.blocks?.[e.name];
         if (!block?.entities || stack.includes(e.name)) { unsupported.add('INSERT'); continue; }
@@ -124,7 +124,7 @@ export function parseDxfContent(dxfText: string, activeLayers?: Record<string, b
       if (e.type === 'ELLIPSE' && valid(e.center) && valid(e.majorAxisEndPoint)) {
         const a = e.majorAxisEndPoint, ratio = e.axisRatio ?? 1;
         const start = e.startAngle ?? 0, end = e.endAngle ?? 2*Math.PI;
-        const sweep = Math.max(0.001, end-start);
+        const sweep = end > start ? end-start : end-start+2*Math.PI;
         let d = '';
         for(let j=0;j<=120;j++) {
           const t = start + sweep*j/120;
@@ -134,8 +134,29 @@ export function parseDxfContent(dxfText: string, activeLayers?: Record<string, b
         paths.push(d); count++; continue;
       }
       if (e.type === 'SPLINE') {
-        // Control polygon is not the actual spline. Refuse rather than fabricate a profile.
-        unsupported.add('SPLINE'); continue;
+        const pts: Point[] = e.controlPoints || [];
+        const knots: number[] = e.knotValues || [];
+        const degree = e.degreeOfSplineCurve;
+        // dxf-parser does not expose rational weights. Never substitute a control polygon.
+        if (e.rational || !Number.isInteger(degree) || degree < 1 || degree > 10 ||
+            pts.length <= degree || !pts.every(valid) || knots.length !== pts.length + degree + 1 ||
+            !knots.every((v,i) => Number.isFinite(v) && (i === 0 || v >= knots[i-1])) ||
+            knots[degree] >= knots[pts.length]) { unsupported.add('SPLINE'); continue; }
+        let d = '';
+        const steps = Math.min(4096, Math.max(96, pts.length * 12));
+        for (let j=0;j<=steps;j++) {
+          const t = knots[degree] + (knots[pts.length]-knots[degree])*j/steps;
+          let k = degree;
+          while(k < pts.length-1 && t >= knots[k+1]) k++;
+          const work = pts.slice(k-degree,k+1).map(p=>({...p}));
+          for(let r=1;r<=degree;r++) for(let i=degree;i>=r;i--) {
+            const n = k-degree+i, denom = knots[n+degree-r+1]-knots[n];
+            const a = denom === 0 ? 0 : (t-knots[n])/denom;
+            work[i] = { x:(1-a)*work[i-1].x+a*work[i].x, y:(1-a)*work[i-1].y+a*work[i].y };
+          }
+          d += `${j===0?'M':' L'} ${pt(track(work[degree],matrix))}`;
+        }
+        paths.push(d); count++; continue;
       }
       unsupported.add(e.type || 'DESCONOCIDO');
     }

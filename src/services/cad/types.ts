@@ -1,7 +1,7 @@
 import { CadLayer, PieceBounds } from '../../types/index.ts';
 import { DwgInspectionResult } from './dwgHelper.ts';
 
-export type DetectedFileType = 'dxf' | 'dwg' | 'pdf' | 'svg' | 'png' | 'jpg' | 'bmp' | 'sldprt' | 'unknown';
+export type DetectedFileType = 'dxf' | 'dwg' | 'pdf' | 'svg' | 'png' | 'jpg' | 'bmp' | 'sldprt' | 'sldasm' | 'slddrw' | 'webp' | 'gif' | 'stl' | 'obj' | 'step' | 'iges' | 'brep' | 'unknown';
 
 export interface DetectionResult {
   detectedFormat: DetectedFileType;
@@ -15,6 +15,11 @@ export interface DetectionResult {
 
 export interface NormalizedDrawing {
   format: DetectedFileType;
+  meshView?: import('./meshGeometry.ts').MeshView;
+  sourceDxf?: string;
+  sourceSvg?: string;
+  cropRegion?: {x:number;y:number;width:number;height:number};
+  sourceImageDataUrl?: string;
   rawSvg: string; // The canonical clean vector SVG
   previewDataUrl: string; // High-contrast thumbnail
   bounds: PieceBounds;
@@ -40,6 +45,7 @@ export interface NormalizedDrawing {
 }
 
 export interface AdapterOptions {
+  meshView?: import('./meshGeometry.ts').MeshView;
   activeLayers?: Record<string, boolean>;
   threshold?: number;
   contrast?: number;

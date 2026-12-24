@@ -26,3 +26,7 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(150, 150, 150, 0.5);
 }
+
+/* CAD is always displayed in an isolated image, with a white drawing surface. */
+img[data-piece-preview] { object-fit: contain; max-width: 100%; max-height: 100%; background-color: white; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }

@@ -1,186 +1,43 @@
-import React, { useState, useEffect } from 'react';
-import { X, Sliders, Check, RefreshCw } from 'lucide-react';
-import { Piece } from '../../types/index.ts';
-import { processImageFile, ImageProcessingOptions } from '../../services/cad/imageProcessor.ts';
-import { useScrollLock } from '../../services/scrollLock.ts';
+import React, {useEffect, useState} from 'react';
+import {X, Check, RotateCcw} from 'lucide-react';
+import {Piece} from '../../types/index.ts';
+import {processImageFile, ProcessedImageResult} from '../../services/cad/imageProcessor.ts';
+import {useScrollLock} from '../../services/scrollLock.ts';
 
-interface ImageAdjustModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  piece: Piece;
-  onSavePiece: (piece: Piece) => void;
-}
-
-export const ImageAdjustModal: React.FC<ImageAdjustModalProps> = ({
-  isOpen,
-  onClose,
-  piece,
-  onSavePiece
-}) => {
+export const ImageAdjustModal = ({isOpen,onClose,piece,onSavePiece}: {isOpen:boolean;onClose:()=>void;piece:Piece;onSavePiece:(p:Piece)=>void}) => {
   useScrollLock(isOpen);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  const [contrast, setContrast] = useState<number>(20);
-  const [threshold, setThreshold] = useState<number>(140);
-  const [invert, setInvert] = useState<boolean>(false);
-  const [removeMargins, setRemoveMargins] = useState<boolean>(true);
-  const [isProcessing, setIsProcessing] = useState<boolean>(false);
-
-  const handleApply = async () => {
-    setIsProcessing(true);
-    try {
-      // Re-process image with current filters
-      const updatedSvg = piece.rawSvg; // In a full app, re-processes stored original blob if available
-      onSavePiece({
-        ...piece,
-        rawSvg: updatedSvg
-      });
-      onClose();
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  if (!isOpen) return null;
-
-  return (
-    <div 
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-    >
-      <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 max-w-lg w-full shadow-2xl overflow-hidden flex flex-col">
-        
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Sliders className="w-5 h-5 text-neutral-800 dark:text-neutral-200" />
-            <div>
-              <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
-                Ajuste Térmico de Imagen
-              </h2>
-              <p className="text-xs text-neutral-500">
-                Optimice el dibujo para impresión térmica en blanco y negro (1-bit).
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-md text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+  const [threshold,setThreshold]=useState(150), [contrast,setContrast]=useState(0), [invert,setInvert]=useState(false);
+  const [trim,setTrim]=useState(true), [margins,setMargins]=useState([0,0,0,0]);
+  const [result,setResult]=useState<ProcessedImageResult|null>(null), [error,setError]=useState(''), [busy,setBusy]=useState(true);
+  const source=piece.sourceImageDataUrl || 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(piece.rawSvg);
+  useEffect(()=>{if(!isOpen)return; let cancelled=false; setBusy(true); setError('');
+    const timer=setTimeout(async()=>{try {
+      const blob=await (await fetch(source)).blob();
+      const [left,top,right,bottom]=margins.map(v=>v/100);
+      const r=await processImageFile(blob,{contrast,threshold,invert,removeMargins:trim,cropRect:{x:left,y:top,width:1-left-right,height:1-top-bottom}});
+      if(!cancelled){setResult(r);setBusy(false);}
+    }catch(e){if(!cancelled){setError(e instanceof Error?e.message:'No se pudo procesar la imagen');setBusy(false);}}},150);
+    return()=>{cancelled=true;clearTimeout(timer)};
+  },[isOpen,source,threshold,contrast,invert,trim,margins]);
+  useEffect(()=>{const listener=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener)},[onClose]);
+  if(!isOpen)return null;
+  return <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3" onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
+    <section role="dialog" aria-modal="true" aria-label="Ajustar dibujo" className="w-full max-w-3xl max-h-[92dvh] overflow-y-auto bg-white dark:bg-neutral-900 rounded-2xl shadow-xl">
+      <header className="p-5 flex justify-between border-b border-neutral-200 dark:border-neutral-800"><div><h2 className="text-lg font-semibold">Ajustar dibujo</h2><p className="text-xs text-neutral-500">Recortá la vista de la pieza y ajustá la nitidez.</p></div><button onClick={onClose} aria-label="Cerrar"><X size={22}/></button></header>
+      <div className="grid sm:grid-cols-2 gap-4 p-5">
+        <div><label className="text-xs font-semibold">Original</label><div className="mt-2 h-52 flex justify-center items-center bg-white border rounded-lg overflow-hidden"><div className="relative max-w-full max-h-full"><img src={source} className="max-h-52 max-w-full object-contain" alt="Original"/><div className="absolute border-2 border-blue-500 pointer-events-none" style={{left:margins[0]+'%',top:margins[1]+'%',right:margins[2]+'%',bottom:margins[3]+'%'}}/></div></div></div>
+        <div><label className="text-xs font-semibold">Resultado para impresión {busy?'· procesando…':''}</label><div className="mt-2 h-52 bg-white border rounded-lg flex items-center justify-center">{result&&<img src={result.dataUrl} alt="Resultado térmico" className="max-w-full max-h-full object-contain"/>}</div></div>
+        <div className="space-y-3"><h3 className="text-sm font-semibold">Recortar vista</h3>{['Izquierda','Superior','Derecha','Inferior'].map((label,i)=><label className="block text-xs" key={label}>{label} · {margins[i]}%<input aria-label={label} type="range" min="0" max={Math.min(90,95-margins[(i+2)%4])} value={margins[i]} onChange={e=>setMargins(old=>old.map((v,j)=>i===j?Number(e.target.value):v))} className="w-full accent-blue-600"/></label>)}</div>
+        <div className="space-y-4"><h3 className="text-sm font-semibold">Blanco y negro</h3>
+          <label className="block text-xs">Umbral · {threshold}<input type="range" min="30" max="240" value={threshold} onChange={e=>setThreshold(+e.target.value)} className="w-full accent-blue-600"/></label>
+          <label className="block text-xs">Contraste · {contrast}<input type="range" min="-50" max="100" value={contrast} onChange={e=>setContrast(+e.target.value)} className="w-full accent-blue-600"/></label>
+          <label className="flex gap-2 text-sm"><input type="checkbox" checked={invert} onChange={e=>setInvert(e.target.checked)}/>Invertir colores</label>
+          <label className="flex gap-2 text-sm"><input type="checkbox" checked={trim} onChange={e=>setTrim(e.target.checked)}/>Quitar márgenes blancos</label>
+          <button className="text-xs flex gap-2 items-center text-blue-600" onClick={()=>{setMargins([0,0,0,0]);setThreshold(150);setContrast(0);setInvert(false);setTrim(true)}}><RotateCcw size={14}/> Restablecer</button>
         </div>
-
-        {/* Content */}
-        <div className="p-6 space-y-5">
-          
-          {/* Preview Box */}
-          <div className="w-full h-48 bg-neutral-100 dark:bg-neutral-950 rounded-lg border border-neutral-200 dark:border-neutral-800 p-4 flex items-center justify-center overflow-hidden">
-            <div
-              style={{
-                filter: `${invert ? 'invert(1) ' : ''}contrast(${1 + contrast / 100})`
-              }}
-              className="w-full h-full flex items-center justify-center text-neutral-900 dark:text-neutral-100 [&>svg]:w-full [&>svg]:h-full"
-              dangerouslySetInnerHTML={{ __html: piece.rawSvg }}
-            />
-          </div>
-
-          {/* Controls */}
-          <div className="space-y-4 text-xs">
-            <div>
-              <div className="flex justify-between mb-1">
-                <span className="font-medium text-neutral-700 dark:text-neutral-300">
-                  Umbral blanco / negro (Threshold)
-                </span>
-                <span className="font-mono text-neutral-500">{threshold} / 255</span>
-              </div>
-              <input
-                type="range"
-                min="30"
-                max="220"
-                value={threshold}
-                onChange={(e) => setThreshold(Number(e.target.value))}
-                className="w-full"
-              />
-              <span className="text-[10px] text-neutral-400">
-                Valores altos limpian el fondo; valores bajos refuerzan líneas finas.
-              </span>
-            </div>
-
-            <div>
-              <div className="flex justify-between mb-1">
-                <span className="font-medium text-neutral-700 dark:text-neutral-300">
-                  Aumento de Contraste
-                </span>
-                <span className="font-mono text-neutral-500">+{contrast}%</span>
-              </div>
-              <input
-                type="range"
-                min="-50"
-                max="100"
-                value={contrast}
-                onChange={(e) => setContrast(Number(e.target.value))}
-                className="w-full"
-              />
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              <span className="font-medium text-neutral-700 dark:text-neutral-300">
-                Invertir polaridad (negativo a positivo)
-              </span>
-              <input
-                type="checkbox"
-                checked={invert}
-                onChange={(e) => setInvert(e.target.checked)}
-                className="rounded border-neutral-300 w-4 h-4"
-              />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-neutral-700 dark:text-neutral-300">
-                Eliminar márgenes blancos vacíos
-              </span>
-              <input
-                type="checkbox"
-                checked={removeMargins}
-                onChange={(e) => setRemoveMargins(e.target.checked)}
-                className="rounded border-neutral-300 w-4 h-4"
-              />
-            </div>
-          </div>
-
-        </div>
-
-        {/* Footer */}
-        <div className="px-6 py-3.5 bg-neutral-50 dark:bg-neutral-950 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200/50 rounded-lg transition-colors"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            disabled={isProcessing}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 rounded-lg hover:bg-neutral-800 transition-colors shadow-xs"
-          >
-            <Check className="w-4 h-4" />
-            <span>Guardar Ajustes</span>
-          </button>
-        </div>
-
       </div>
-    </div>
-  );
+      {error&&<p role="alert" className="px-5 text-sm text-red-600">{error}</p>}
+      <footer className="flex gap-3 justify-end p-5 border-t border-neutral-200 dark:border-neutral-800"><button onClick={onClose} className="px-4 py-2 text-sm">Cancelar</button><button disabled={busy||!!error||!result} className="bg-blue-600 disabled:opacity-40 text-white rounded-lg px-5 py-2 text-sm flex items-center gap-2" onClick={()=>{if(!result)return;onSavePiece({...piece,rawSvg:result.svg,sourceSvg:undefined,cropRegion:undefined,previewDataUrl:result.dataUrl,sourceImageDataUrl:piece.sourceImageDataUrl||source,bounds:{minX:0,minY:0,maxX:result.width,maxY:result.height,width:result.width,height:result.height}});onClose()}}><Check size={16}/> Aplicar</button></footer>
+    </section>
+  </div>;
 };

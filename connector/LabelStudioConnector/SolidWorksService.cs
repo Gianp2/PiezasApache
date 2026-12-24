@@ -13,7 +13,7 @@ public sealed class SolidWorksService
 
     public object GetCapabilities() => new {
         installed = IsInstalled(), integration = "COM local (STA)",
-        conversionReady = IsInstalled(), supportedInput = new[] { ".SLDPRT" },
+        conversionReady = IsInstalled(), supportedInput = new[] { ".SLDPRT", ".SLDASM", ".SLDDRW" },
         output = "PNG de vista isométrica real de SolidWorks",
         note = "La exportación depende de SolidWorks y debe validarse en la PC de la fábrica."
     };
@@ -29,7 +29,9 @@ public sealed class SolidWorksService
             try
             {
                 Directory.CreateDirectory(tempDir);
-                string partPath = Path.Combine(tempDir, "pieza.sldprt");
+                string extension = Path.GetExtension(filename).ToLowerInvariant();
+                int docType = extension switch { ".sldprt" => 1, ".sldasm" => 2, ".slddrw" => 3, _ => throw new InvalidOperationException("Formato SolidWorks no admitido.") };
+                string partPath = Path.Combine(tempDir, "pieza" + extension);
                 string imagePath = Path.Combine(tempDir, "vista.png");
                 File.WriteAllBytes(partPath, fileBytes);
                 var progId = Type.GetTypeFromProgID("SldWorks.Application");
@@ -39,11 +41,11 @@ public sealed class SolidWorksService
                 dynamic sw = swApp;
                 // swDocPART = 1, swOpenDocOptions_Silent = 1
                 int errors = 0, warnings = 0;
-                model = sw.OpenDoc6(partPath, 1, 1, "", ref errors, ref warnings);
-                if (model is null) throw new InvalidOperationException($"SolidWorks no pudo abrir la pieza (código {errors}).");
+                model = sw.OpenDoc6(partPath, docType, 3, "", ref errors, ref warnings);
+                if (model is null || errors != 0 || (docType != 1 && warnings != 0)) throw new InvalidOperationException($"SolidWorks no pudo abrir la pieza (código {errors}).");
                 dynamic doc = model;
                 // *Isometric, swIsometricView = 7
-                doc.ShowNamedView2("*Isometric", 7);
+                if (docType != 3) doc.ShowNamedView2("*Isometric", 7);
                 doc.ViewZoomtofit2();
                 // swSaveAsCurrentVersion = 0, swSaveAsOptions_Silent = 1
                 int saveErrors = 0, saveWarnings = 0;

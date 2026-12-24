@@ -166,8 +166,8 @@ export async function runUniversalRecognizerTests(): Promise<TestCaseResult[]> {
     if (!zpl.startsWith('^XA') || !zpl.endsWith('^XZ')) {
       throw new Error('El ZPL no contiene las directivas obligatorias ^XA y ^XZ');
     }
-    if (!zpl.includes('TEST-PIECE-2026')) {
-      throw new Error('El código de pieza no se encuentra en el comando ^FD');
+    if (!zpl.includes('^GFA,') || !zpl.includes('^PW456') || !zpl.includes('^LL160')) {
+      throw new Error('No se renderizó la etiqueta térmica completa de 57 × 20 mm.');
     }
     if (!zpl.includes('^PQ2')) {
       throw new Error('La cantidad de copias no coincide con ^PQ2');

@@ -26,13 +26,13 @@ app.MapGet("/solidworks/status", () => Results.Ok(new {
 app.MapPost("/convert", async (HttpRequest request) => {
     var origin = request.Headers.Origin.ToString().TrimEnd('/');
     if (!allowedOrigins.Contains(origin)) return Results.StatusCode(403);
-    if (!request.HasFormContentType) return Results.BadRequest(new { message = "Se esperaba un archivo .SLDPRT." });
+    if (!request.HasFormContentType) return Results.BadRequest(new { message = "Se esperaba un archivo SolidWorks." });
     var form = await request.ReadFormAsync();
     var file = form.Files.GetFile("file");
     if (file is null || file.Length == 0) return Results.BadRequest(new { message = "No se recibió un archivo." });
     if (file.Length > maxFileSize) return Results.BadRequest(new { message = "El archivo supera 25 MB." });
-    if (!Path.GetExtension(file.FileName).Equals(".sldprt", StringComparison.OrdinalIgnoreCase))
-        return Results.BadRequest(new { message = "Solo se admiten archivos .SLDPRT." });
+    if (!new[] { ".sldprt", ".sldasm", ".slddrw" }.Contains(Path.GetExtension(file.FileName).ToLowerInvariant()))
+        return Results.BadRequest(new { message = "Solo se admiten archivos SLDPRT, SLDASM y SLDDRW." });
     if (!solidWorksService.IsInstalled()) return Results.Json(new {
         success = false, code = "SOLIDWORKS_NOT_INSTALLED", message = "SolidWorks no está instalado o registrado en esta PC."
     }, statusCode: 503);
@@ -43,7 +43,7 @@ app.MapPost("/convert", async (HttpRequest request) => {
         success = false, code = "SOLIDWORKS_EXPORT_FAILED", message = error ?? "No se pudo generar la vista real."
     }, statusCode: 422);
     return Results.Ok(new {
-        success = true, fileName = Path.GetFileName(file.FileName), view = "isometric",
+        success = true, fileName = Path.GetFileName(file.FileName), view = Path.GetExtension(file.FileName).Equals(".slddrw", StringComparison.OrdinalIgnoreCase) ? "drawing" : "isometric",
         mimeType = "image/png", imageBase64 = Convert.ToBase64String(png),
         message = "Vista real exportada desde SolidWorks. Verificá la vista previa antes de imprimir."
     });
@@ -53,12 +53,12 @@ app.MapPost("/convert", async (HttpRequest request) => {
 app.MapPost("/convert-dwg", async (HttpRequest request) => {
     var origin = request.Headers.Origin.ToString().TrimEnd('/');
     if (!allowedOrigins.Contains(origin)) return Results.StatusCode(403);
-    if (!request.HasFormContentType) return Results.BadRequest(new { message = "Se esperaba un DWG." });
+    if (!request.HasFormContentType) return Results.BadRequest(new { message = "Se esperaba un DWG o DXF binario." });
     var form = await request.ReadFormAsync();
     var file = form.Files.GetFile("file");
     if (file is null || file.Length == 0 || file.Length > maxFileSize ||
-        !Path.GetExtension(file.FileName).Equals(".dwg", StringComparison.OrdinalIgnoreCase))
-        return Results.BadRequest(new { message = "Archivo DWG inválido o mayor a 25 MB." });
+        !new[] { ".dwg", ".dxf" }.Contains(Path.GetExtension(file.FileName).ToLowerInvariant()))
+        return Results.BadRequest(new { message = "Archivo CAD inválido o mayor a 25 MB." });
     var converter = Environment.GetEnvironmentVariable("ODA_CONVERTER_PATH");
     if (string.IsNullOrWhiteSpace(converter) || !System.IO.File.Exists(converter))
         return Results.Json(new { message = "No está configurado ODA File Converter. Instalalo y definí ODA_CONVERTER_PATH con la ruta completa al ejecutable." }, statusCode: 503);
@@ -67,7 +67,7 @@ app.MapPost("/convert-dwg", async (HttpRequest request) => {
     var output = Path.Combine(root, "output");
     Directory.CreateDirectory(input); Directory.CreateDirectory(output);
     try {
-        var source = Path.Combine(input, "plano.dwg");
+        var source = Path.Combine(input, "plano" + Path.GetExtension(file.FileName).ToLowerInvariant());
         await using (var stream = System.IO.File.Create(source)) await file.CopyToAsync(stream);
         using var process = new System.Diagnostics.Process();
         process.StartInfo = new System.Diagnostics.ProcessStartInfo {
@@ -80,9 +80,12 @@ app.MapPost("/convert-dwg", async (HttpRequest request) => {
         foreach (var arg in new[] { input, output, "ACAD2018", "DXF", "0", "1" })
             process.StartInfo.ArgumentList.Add(arg);
         process.Start();
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException) { if (!process.HasExited) process.Kill(true); return Results.Json(new { message = "ODA tardó demasiado en convertir el DWG." }, statusCode: 504); }
+        await Task.WhenAll(stdout, stderr);
         var dxf = Directory.GetFiles(output, "*.dxf", SearchOption.AllDirectories).FirstOrDefault();
         if (process.ExitCode != 0 || dxf is null)
             return Results.Json(new { message = "ODA no pudo convertir el plano. Revisá la versión y la integridad del DWG." }, statusCode: 422);

@@ -90,7 +90,7 @@ export async function detectFileFormat(file: File | Blob, fileName: string = '')
 
   // 5. Check DWG (AutoCAD binary: Starts with 'AC10...')
   const header6 = String.fromCharCode(...bytes.slice(0, 6));
-  if (header6.startsWith('AC')) {
+  if (/^AC10\d{2}$/.test(header6)) {
     const versionName = DWG_VERSIONS[header6] || `Versión ${header6}`;
     return {
       detectedFormat: 'dwg',
@@ -148,6 +148,20 @@ export async function detectFileFormat(file: File | Blob, fileName: string = '')
     };
   }
 
+  // Additional browser-decodable raster formats and native SolidWorks containers.
+  if ((textPreview.startsWith('RIFF') && textPreview.slice(8, 12) === 'WEBP') || /^GIF8[79]a/.test(textPreview)) {
+    const format = textPreview.startsWith('RIFF') ? 'webp' : 'gif';
+    return { detectedFormat: format, extensionFromFileName: ext, isExtensionMismatch: ext !== format, confidence: 1, signatureDesc: 'Firma de imagen ' + format.toUpperCase() };
+  }
+  if (['sldprt', 'sldasm', 'slddrw'].includes(ext)) {
+    const compound = [0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1].every((v,i) => bytes[i] === v);
+    if (!compound) return { detectedFormat: 'unknown', extensionFromFileName: ext, isExtensionMismatch: false, confidence: 0, signatureDesc: 'Cabecera SolidWorks no válida' };
+    return { detectedFormat: ext as DetectedFileType, extensionFromFileName: ext, isExtensionMismatch: false, confidence: 0.8, signatureDesc: 'Contenedor CAD compuesto; validación final por SolidWorks' };
+  }
+  // Neutral 3D CAD and mesh formats. STEP is also detected by its ISO header.
+  if (/^\s*ISO-10303-21\s*;/i.test(textPreview)) return {detectedFormat:'step',extensionFromFileName:ext,isExtensionMismatch:!['step','stp'].includes(ext),confidence:1,signatureDesc:'Modelo CAD STEP ISO 10303'};
+  const neutral:Record<string,DetectedFileType>={stl:'stl',obj:'obj',stp:'step',step:'step',igs:'iges',iges:'iges',brep:'brep'};
+  if(neutral[ext]) return {detectedFormat:neutral[ext],extensionFromFileName:ext,isExtensionMismatch:false,confidence:0.7,signatureDesc:'Formato 3D por extensión; se validará la geometría'};
   // 9. Fallback by extension if signatures were inconclusive
   if (ext === 'dxf') {
     return {
@@ -173,7 +187,7 @@ export async function detectFileFormat(file: File | Blob, fileName: string = '')
       confidence: 0.7,
       signatureDesc: 'Extensión .svg'
     };
-  } else if (['png', 'jpg', 'jpeg', 'bmp'].includes(ext)) {
+  } else if (['png', 'jpg', 'jpeg', 'bmp', 'webp', 'gif'].includes(ext)) {
     return {
       detectedFormat: ext === 'jpeg' ? 'jpg' : (ext as DetectedFileType),
       extensionFromFileName: ext,

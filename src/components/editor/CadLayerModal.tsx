@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Eye, EyeOff, Layers, Check } from 'lucide-react';
 import { Piece, CadLayer } from '../../types/index.ts';
 import { parseDxfContent } from '../../services/cad/dxfParser.ts';
+import { svgToPreviewDataUrl } from '../../services/cad/adapters/dxfAdapter.ts';
 import { useScrollLock } from '../../services/scrollLock.ts';
 
 interface CadLayerModalProps {
@@ -29,6 +30,8 @@ export const CadLayerModal: React.FC<CadLayerModalProps> = ({
 
   const [layers, setLayers] = useState<CadLayer[]>(piece.layers || []);
   const [currentSvg, setCurrentSvg] = useState<string>(piece.rawSvg);
+  const [bounds, setBounds] = useState(piece.bounds);
+  const [error, setError] = useState(piece.sourceDxf ? "" : "Reimportá el archivo original para editar sus capas.");
 
   const toggleLayer = (layerName: string) => {
     const updated = layers.map((l) =>
@@ -54,7 +57,7 @@ export const CadLayerModal: React.FC<CadLayerModalProps> = ({
   };
 
   const recomputeSvg = (activeLayersList: CadLayer[]) => {
-    if (!piece.originalFileName?.endsWith('.dxf')) return;
+    if (!piece.sourceDxf) return;
 
     // Build active lookup
     const activeMap: Record<string, boolean> = {};
@@ -62,24 +65,22 @@ export const CadLayerModal: React.FC<CadLayerModalProps> = ({
       activeMap[l.name] = l.visible;
     });
 
-    // If raw content is preserved in notes or reconstruct from piece
+    // Rebuild using actual CAD data.
     // If not raw DXF text, we hide elements in SVG using style display
     try {
-      // In-memory SVG layer manipulation
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(piece.rawSvg, 'image/svg+xml');
-      // If SVG has data-layer tags or layer groups
-      setCurrentSvg(doc.documentElement.outerHTML);
+      const result = parseDxfContent(piece.sourceDxf!, activeMap);
+      setCurrentSvg(result.svg); setBounds(result.bounds); setError("");
     } catch (e) {
-      console.error(e);
+      setError(e instanceof Error ? e.message : "No se pudieron ajustar las capas.");
     }
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
+    if (error) return;
     onSavePiece({
       ...piece,
       layers,
-      rawSvg: currentSvg
+      rawSvg: currentSvg, sourceSvg: undefined, cropRegion:undefined, bounds, previewDataUrl: await svgToPreviewDataUrl(currentSvg)
     });
     onClose();
   };
@@ -188,10 +189,9 @@ export const CadLayerModal: React.FC<CadLayerModalProps> = ({
               Vista previa resultante
             </span>
             <div className="flex-1 min-h-[220px] bg-neutral-50 dark:bg-neutral-950 rounded-lg border border-neutral-200 dark:border-neutral-800 p-4 flex items-center justify-center overflow-hidden">
-              <div
+              <img
                 className="w-full h-full max-h-[200px] flex items-center justify-center text-neutral-900 dark:text-neutral-100 [&>svg]:w-full [&>svg]:h-full"
-                dangerouslySetInnerHTML={{ __html: currentSvg }}
-              />
+                src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(currentSvg)} alt="Vista de pieza" data-piece-preview="true" />
             </div>
             <p className="text-[11px] text-neutral-500 mt-2">
               Se mantiene intacta la escala y proporciones reales del plano.
@@ -200,6 +200,7 @@ export const CadLayerModal: React.FC<CadLayerModalProps> = ({
 
         </div>
 
+        {error && <p role="alert" className="px-6 py-2 text-sm text-red-600">{error}</p>}
         {/* Footer */}
         <div className="px-6 py-3.5 bg-neutral-50 dark:bg-neutral-950 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-end gap-3">
           <button
@@ -212,6 +213,7 @@ export const CadLayerModal: React.FC<CadLayerModalProps> = ({
           <button
             type="button"
             onClick={handleApply}
+            disabled={!!error}
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 rounded-lg hover:bg-neutral-800 transition-colors shadow-xs"
           >
             <Check className="w-4 h-4" />

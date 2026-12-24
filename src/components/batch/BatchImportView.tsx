@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { Piece, LabelTemplate } from '../../types/index.ts';
-import { planRecognizer } from '../../services/cad/universalRecognizer.ts';
+import {CropDrawingModal} from '../editor/CropDrawingModal.tsx';
+import {svgToPreviewDataUrl} from '../../services/cad/adapters/dxfAdapter.ts';
+import { planRecognizer, cleanPieceCode } from '../../services/cad/universalRecognizer.ts';
 import { DetectionResult, NormalizedDrawing } from '../../services/cad/types.ts';
 import { exportBatchPdf } from '../../services/export/pdfExport.ts';
 import { generateZpl } from '../../services/zpl/zplGenerator.ts';
@@ -42,6 +44,8 @@ interface BatchItem {
   material: string;
   status: 'pending' | 'processing' | 'ready' | 'error';
   errorMessage?: string;
+  warnings?:string[];
+  reviewed?:boolean;
   piece?: Piece;
   selected: boolean;
 }
@@ -52,8 +56,9 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
   zebraStatus,
   onNavigateToHistory
 }) => {
+  const [cropItemId,setCropItemId]=useState<string|null>(null);
   const [items, setItems] = useState<BatchItem[]>([]);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(templates[0]?.id || '');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>((templates.find(t=>t.isDefault)||templates[0])?.id || '');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [progress, setProgress] = useState<{ current: number; total: number; message: string }>({
     current: 0,
@@ -68,23 +73,14 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) || templates[0];
 
-  // Helper to extract clean code from filename
-  const extractCodeFromFileName = (fileName: string): string => {
-    const baseName = fileName.replace(/\.[^/.]+$/, '');
-    return baseName
-      .replace(/[\s_]+/g, '-')
-      .replace(/[-_]rev[a-z0-9]*/i, '')
-      .toUpperCase();
-  };
-
   // Handle Drag & Drop / File Input Selection (ANY format mixed)
   const handleFilesSelected = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+    if (isProcessing || isExporting || !files || files.length === 0) return;
 
     const newItems: BatchItem[] = [];
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
-      const code = extractCodeFromFileName(f.name);
+      const code = cleanPieceCode(f.name);
       newItems.push({
         id: `batch-${Date.now()}-${i}-${Math.random().toString(36).substring(2, 6)}`,
         file: f,
@@ -143,6 +139,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
         updatedItems[itemIndex] = {
           ...item,
           status: 'ready',
+          warnings:drawing.warnings,reviewed:drawing.warnings.length===0,selected:drawing.warnings.length===0&&item.selected,
           detectedFormat: detection.detectedFormat,
           signatureDesc: detection.signatureDesc,
           isMismatch: detection.isExtensionMismatch,
@@ -151,7 +148,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
       } catch (err: any) {
         updatedItems[itemIndex] = {
           ...item,
-          status: 'error',
+          status: 'error',selected:false,
           errorMessage: err.message || 'Error al reconocer el archivo'
         };
       }
@@ -165,7 +162,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
     // Save ready pieces to persistent IndexedDB
     const readyPieces = updatedItems.filter((it) => it.status === 'ready' && it.piece).map((it) => it.piece!);
     if (readyPieces.length > 0) {
-      await onSaveImportedPieces(readyPieces);
+      try {await onSaveImportedPieces(readyPieces);}catch(e){setStatusMessage({type:'error',text:'No se pudieron guardar las piezas en la biblioteca.'});return;}
       setStatusMessage({
         type: 'success',
         text: `Se procesaron y guardaron ${readyPieces.length} planos en la biblioteca local.`
@@ -230,9 +227,11 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
     }
   };
 
+  const selectedPieces=()=>items.filter(it=>it.selected&&it.status==='ready'&&it.piece&&it.customCode.trim()&&(!it.warnings?.length||it.reviewed)).map(it=>({...it.piece!,code:it.customCode.trim(),name:it.customName.trim(),material:it.material,templateId:selectedTemplateId}));
+  const cropItem=items.find(it=>it.id===cropItemId);
   // Export Multipage PDF
   const handleExportBatchPdf = async () => {
-    const readyPieces = items.filter((it) => it.selected && it.status === 'ready' && it.piece).map((it) => it.piece!);
+    const readyPieces = selectedPieces();
     if (readyPieces.length === 0) {
       setStatusMessage({ type: 'error', text: 'No hay piezas listas seleccionadas para exportar.' });
       return;
@@ -240,6 +239,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
     setIsExporting(true);
     try {
+      await onSaveImportedPieces(readyPieces);
       await exportBatchPdf(selectedTemplate, readyPieces, (curr, tot) => {
         setProgress({ current: curr, total: tot, message: `Generando PDF (${curr}/${tot})...` });
       });
@@ -253,7 +253,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
   // Download ZIP with all individual .zpl files
   const handleDownloadZplZip = async () => {
-    const readyPieces = items.filter((it) => it.selected && it.status === 'ready' && it.piece).map((it) => it.piece!);
+    const readyPieces = selectedPieces();
     if (readyPieces.length === 0) {
       setStatusMessage({ type: 'error', text: 'No hay piezas listas seleccionadas.' });
       return;
@@ -261,12 +261,13 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
     setIsExporting(true);
     try {
+      await onSaveImportedPieces(readyPieces);
       const zip = new JSZip();
 
       for (let i = 0; i < readyPieces.length; i++) {
         const p = readyPieces[i];
         const zpl = await generateZpl(selectedTemplate, p);
-        zip.file(`${p.code}_${selectedTemplate.widthMm}x${selectedTemplate.heightMm}mm.zpl`, zpl);
+        zip.file(`${p.code.replace(/[^a-zA-Z0-9_.-]/g,"_")}_${i+1}_${selectedTemplate.widthMm}x${selectedTemplate.heightMm}mm.zpl`, zpl);
       }
 
       const content = await zip.generateAsync({ type: 'blob' });
@@ -289,7 +290,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
   // Direct Sequential Batch Print to Zebra
   const handleDirectPrintBatch = async () => {
-    const readyPieces = items.filter((it) => it.selected && it.status === 'ready' && it.piece).map((it) => it.piece!);
+    const readyPieces = selectedPieces();
     if (readyPieces.length === 0) {
       setStatusMessage({ type: 'error', text: 'No hay piezas listas seleccionadas.' });
       return;
@@ -306,6 +307,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
     setIsExporting(true);
     let successCount = 0;
 
+    try {await onSaveImportedPieces(readyPieces);
     for (let i = 0; i < readyPieces.length; i++) {
       const p = readyPieces[i];
       setProgress({ current: i + 1, total: readyPieces.length, message: `Enviando a Zebra: ${p.code} (${i + 1}/${readyPieces.length})...` });
@@ -317,7 +319,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
       await new Promise((r) => setTimeout(r, 200));
     }
 
-    setIsExporting(false);
+    }catch(e){setStatusMessage({type:'error',text:`Enviadas ${successCount} de ${readyPieces.length}. ${e instanceof Error?e.message:"Error de impresión."}`});return;}finally{setIsExporting(false);}
     setStatusMessage({
       type: successCount === readyPieces.length ? 'success' : 'error',
       text: `Impresión completada: ${successCount} de ${readyPieces.length} etiquetas enviadas a la impresora térmica.`
@@ -325,7 +327,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
   };
 
   const toggleSelectAll = (checked: boolean) => {
-    setItems((prev) => prev.map((it) => ({ ...it, selected: checked })));
+    setItems((prev) => prev.map((it) => ({ ...it, selected: checked && (!it.warnings?.length || !!it.reviewed) })));
   };
 
   const removeItem = (id: string) => {
@@ -347,7 +349,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
             <span>Importación Masiva de Formatos Mixtos</span>
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Arrastre decenas o cientos de planos de cualquier formato (DXF, SVG, PNG, JPG, PDF, DWG). El motor identifica automáticamente el formato real de cada archivo.
+            Importá archivos de varios formatos en una sola operación. Revisá las vistas señaladas antes de exportar.
           </p>
         </div>
 
@@ -400,7 +402,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
             Arrastre planos individuales o lotes mixtos aquí
           </h3>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 max-w-md mx-auto">
-            Soporta cualquier combinación de DXF, SVG, PNG, JPG, BMP, PDF y DWG. Reconocimiento automático sin selección previa.
+            DXF, DWG, SolidWorks, SVG, PDF, imágenes, STL, OBJ, STEP, IGES y BREP.
           </p>
         </div>
 
@@ -472,7 +474,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
               <button
                 onClick={handleExportBatchPdf}
-                disabled={isExporting}
+                disabled={isExporting||isProcessing}
                 className="flex items-center gap-1.5 px-3 py-2 font-medium rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 transition-colors"
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -481,7 +483,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
               <button
                 onClick={handleDownloadZplZip}
-                disabled={isExporting}
+                disabled={isExporting||isProcessing}
                 className="flex items-center gap-1.5 px-3 py-2 font-medium rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 transition-colors"
               >
                 <FolderArchive className="w-3.5 h-3.5" />
@@ -490,7 +492,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
               <button
                 onClick={handleDirectPrintBatch}
-                disabled={isExporting}
+                disabled={isExporting||isProcessing}
                 className="flex items-center gap-1.5 px-3 py-2 font-medium rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 text-neutral-900 dark:text-neutral-100 transition-colors"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -561,9 +563,10 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
                       <input
                         type="checkbox"
                         checked={it.selected}
+                        disabled={isProcessing||isExporting||it.status!=='ready'}
                         onChange={(e) => {
                           const val = e.target.checked;
-                          setItems((prev) => prev.map((item) => (item.id === it.id ? { ...item, selected: val } : item)));
+                          setItems((prev) => prev.map((item) => (item.id === it.id ? { ...item, selected: val, reviewed: val || item.reviewed } : item)));
                         }}
                         className="rounded border-neutral-300"
                       />
@@ -571,10 +574,9 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
                     <td className="py-2.5 px-4">
                       <div className="w-10 h-10 rounded border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-0.5">
                         {it.piece?.rawSvg ? (
-                          <div
+                          <img
                             className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-                            dangerouslySetInnerHTML={{ __html: it.piece.rawSvg }}
-                          />
+                            src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(it.piece.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
                         ) : (
                           <span className="text-[9px] text-neutral-400 uppercase font-mono">
                             {it.fileName.split('.').pop()}
@@ -638,20 +640,23 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
                       {it.status === 'ready' && (
                         <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Normalizado</span>
+                          <span>{it.warnings?.length && !it.reviewed ? "Revisar vista" : "Listo"}</span>
                         </span>
                       )}
+                      {it.warnings?.length ? <p className="text-[10px] text-amber-700 dark:text-amber-400 max-w-[220px]">{it.warnings[0]}</p>:null}
+                      {it.piece&&<button type="button" disabled={isProcessing||isExporting} className="text-xs text-blue-600 mt-1 underline" onClick={()=>setCropItemId(it.id)}>Ver / recortar</button>}
                       {it.status === 'pending' && (
                         <span className="text-neutral-400 font-mono">En espera</span>
                       )}
                       {it.status === 'error' && (
                         <span className="text-red-500 font-mono text-[10px]" title={it.errorMessage}>
-                          Error: {it.errorMessage?.substring(0, 32)}...
+                          {it.errorMessage}
                         </span>
                       )}
                     </td>
                     <td className="py-2.5 px-4 text-right">
                       <button
+                        disabled={isProcessing||isExporting}
                         onClick={() => removeItem(it.id)}
                         className="p-1 rounded text-neutral-400 hover:text-red-500 transition-colors"
                       >
@@ -666,6 +671,10 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
         </div>
       )}
 
+      {cropItem?.piece&&<CropDrawingModal source={cropItem.piece.sourceSvg||cropItem.piece.rawSvg} initialRegion={cropItem.piece.cropRegion} onClose={()=>setCropItemId(null)} onApply={async(svg,region,w,h)=>{
+        const old=cropItem.piece!,piece={...old,rawSvg:svg,sourceSvg:old.sourceSvg||old.rawSvg,cropRegion:region,bounds:{minX:0,minY:0,maxX:w,maxY:h,width:w,height:h},previewDataUrl:await svgToPreviewDataUrl(svg)};
+        try{await onSaveImportedPieces([piece]);setItems(prev=>prev.map(it=>it.id===cropItemId?{...it,piece,reviewed:true,selected:true}:it));setCropItemId(null)}catch{setStatusMessage({type:'error',text:'No se pudo guardar el recorte.'})}
+      }}/>}
     </div>
   );
 };

@@ -424,7 +424,7 @@ export const RightPropertiesPanel: React.FC<RightPropertiesPanelProps> = ({
                 Filtros de Plano Original
               </label>
 
-              {piece.fileType === 'dxf' ? (
+              {piece.sourceDxf || piece.fileType === 'dxf' || piece.fileType === 'dwg' ? (
                 <button
                   onClick={onOpenLayersModal}
                   className="w-full p-2.5 text-left rounded-md border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center justify-between text-xs"

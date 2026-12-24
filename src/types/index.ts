@@ -106,13 +106,17 @@ export interface Piece {
   name: string;
   material?: string;
   originalFileName: string;
-  fileType: 'sldprt' | 'dxf' | 'dwg' | 'svg' | 'pdf' | 'png' | 'jpg' | 'bmp';
+  fileType: 'sldprt' | 'sldasm' | 'slddrw' | 'webp' | 'gif' | 'stl' | 'obj' | 'step' | 'iges' | 'brep' | 'dxf' | 'dwg' | 'svg' | 'pdf' | 'png' | 'jpg' | 'bmp';
   fileSize: number;
   createdAt: number;
   templateId?: string;
   printCount: number;
   notes?: string;
   // Geometric data
+  sourceDxf?: string;
+  sourceSvg?: string;
+  cropRegion?: {x:number;y:number;width:number;height:number};
+  sourceImageDataUrl?: string;
   rawSvg: string; // Clean vector SVG representation
   previewDataUrl?: string; // Raster preview or thumbnail
   bounds?: PieceBounds;

@@ -104,10 +104,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   }, [dropdownOpen]);
 
   return (
-    <div className="bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 px-2 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-1 sm:gap-3 select-none">
+    <div className="bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 px-2 sm:px-4 py-1.5 sm:py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3 select-none">
       
       {/* Group 1: Piece & Template Actions */}
-      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-wrap lg:flex-nowrap">
         <select
           value={currentPiece.id}
           onChange={(e) => {
@@ -166,8 +166,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         {onSaveCurrentTemplate && (
           <button type="button" onClick={onSaveCurrentTemplate}
             title="Guardar los cambios de la plantilla actual"
-            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold border border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800">
-            <Save className="w-3.5 h-3.5" /> Guardar
+            className="inline-flex items-center gap-1 px-2 sm:px-3 py-2 rounded-lg text-xs font-semibold border border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            <Save className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Guardar</span>
           </button>
         )}
         {/* Template save button */}
@@ -178,13 +178,13 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           aria-label="Guardar como nueva plantilla"
         >
           <Save className="w-3.5 h-3.5" />
-          <span>Guardar plantilla</span>
+          <span className="hidden sm:inline">Guardar plantilla</span>
         </button>
       </div>
 
       {/* Group 2: Mobile/Tablet Panel Switcher (< 1024px) */}
       {onMobileTabChange && (
-        <div className="flex lg:hidden items-center p-0.5 bg-neutral-100 dark:bg-neutral-800 rounded-lg text-xs shrink-0">
+        <div className="order-last w-full justify-center flex lg:hidden items-center p-0.5 bg-neutral-100 dark:bg-neutral-800 rounded-lg text-xs shrink-0">
           <button
             type="button"
             onClick={() => onMobileTabChange('tools')}
@@ -196,7 +196,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             title="Herramientas y medidas"
           >
             <Wrench className="w-3 h-3" />
-            <span className="hidden sm:inline">Herramientas</span>
+            <span className="inline">Herramientas</span>
           </button>
           <button
             type="button"
@@ -221,7 +221,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             title="Propiedades del elemento"
           >
             <SlidersHorizontal className="w-3 h-3" />
-            <span className="hidden sm:inline">Propiedades</span>
+            <span className="inline">Propiedades</span>
           </button>
         </div>
       )}
@@ -242,7 +242,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         </span>
 
         <button
-          onClick={() => onZoomChange(Math.min(2.5, Number((zoom + 0.15).toFixed(2))))}
+          onClick={() => onZoomChange(Math.min(4, Number((zoom + 0.15).toFixed(2))))}
           title="Acercar (+)"
           className="p-1 rounded hover:bg-white dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 transition-colors"
           aria-label="Acercar"
@@ -264,7 +264,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       </div>
 
       {/* Group 4: Secondary Dropdown & Primary Print CTA */}
-      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-auto lg:ml-0">
         
         {/* Desktop inline exports (hidden on mobile to keep toolbar compact) */}
         <div className="hidden md:flex items-center gap-1">

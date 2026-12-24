@@ -1,3 +1,4 @@
+import { processImageFile } from '../imageProcessor.ts';
 import { FormatAdapter, DetectionResult, NormalizedDrawing, AdapterOptions } from '../types.ts';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -20,107 +21,27 @@ export class PdfAdapter implements FormatAdapter {
   }
 
   async process(file: File | Blob, fileName: string, options?: AdapterOptions): Promise<NormalizedDrawing> {
-    const arrayBuffer = await file.arrayBuffer();
-
-    let doc: any;
-    let pageCount = 1;
-    let targetPageNum = options?.pdfPageNumber || 1;
-
+    const task = pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
     try {
-      const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
-      doc = await loadingTask.promise;
-      pageCount = doc.numPages;
-      if (targetPageNum > pageCount) targetPageNum = 1;
-    } catch (err: any) {
-      throw new Error(`No se pudo leer el documento PDF: ${err.message || 'Estructura corrupta'}`);
-    }
-
-    // Render target page
-    const page = await doc.getPage(targetPageNum);
-    const viewport = page.getViewport({ scale: 2.0 });
-
-    const canvas = document.createElement('canvas');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('No se pudo inicializar el lienzo para renderizar el PDF.');
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    await page.render({
-      canvasContext: ctx,
-      viewport: viewport
-    }).promise;
-
-    // Region Crop or Auto Trim margins
-    let srcX = 0;
-    let srcY = 0;
-    let srcW = canvas.width;
-    let srcH = canvas.height;
-
-    if (options?.pdfCropRegion) {
-      srcX = Math.round(options.pdfCropRegion.x * canvas.width);
-      srcY = Math.round(options.pdfCropRegion.y * canvas.height);
-      srcW = Math.round(options.pdfCropRegion.width * canvas.width);
-      srcH = Math.round(options.pdfCropRegion.height * canvas.height);
-    }
-
-    const croppedCanvas = document.createElement('canvas');
-    croppedCanvas.width = srcW;
-    croppedCanvas.height = srcH;
-    const croppedCtx = croppedCanvas.getContext('2d');
-    if (!croppedCtx) throw new Error('Error al recortar dibujo PDF');
-
-    croppedCtx.fillStyle = '#FFFFFF';
-    croppedCtx.fillRect(0, 0, srcW, srcH);
-    croppedCtx.drawImage(canvas, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
-
-    // Apply Thermal 1-bit thresholding
-    const imgData = croppedCtx.getImageData(0, 0, srcW, srcH);
-    const data = imgData.data;
-    const threshold = options?.threshold ?? 150;
-
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-      const bin = gray < threshold ? 0 : 255;
-      data[i] = bin;
-      data[i + 1] = bin;
-      data[i + 2] = bin;
-      data[i + 3] = 255;
-    }
-    croppedCtx.putImageData(imgData, 0, 0);
-
-    const finalDataUrl = croppedCanvas.toDataURL('image/png');
-    const rawSvg = `<svg viewBox="0 0 ${srcW} ${srcH}" xmlns="http://www.w3.org/2000/svg">
-      <image href="${finalDataUrl}" width="${srcW}" height="${srcH}" />
-    </svg>`;
-
-    return {
-      format: 'pdf',
-      rawSvg,
-      previewDataUrl: finalDataUrl,
-      bounds: {
-        minX: 0,
-        minY: 0,
-        maxX: srcW,
-        maxY: srcH,
-        width: srcW,
-        height: srcH
-      },
-      pdfMetadata: {
-        pageCount,
-        selectedPage: targetPageNum
-      },
-      autoCode: cleanCodeFromFileName(fileName),
-      autoName: cleanNameFromFileName(fileName),
-      originalFileName: fileName,
-      fileSizeBytes: file.size,
-      warnings: pageCount > 1 ? [`El PDF contiene ${pageCount} páginas. Se ha procesado la página ${targetPageNum}.`] : []
-    };
+      const doc = await task.promise;
+      const pageCount = doc.numPages;
+      const selectedPage = Math.max(1, Math.min(pageCount, Math.floor(options?.pdfPageNumber || 1)));
+      const page = await doc.getPage(selectedPage);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(3, 2400 / Math.max(base.width, base.height)) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('No se pudo renderizar el PDF.');
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('PDF vacío')), 'image/png'));
+      const result = await processImageFile(blob, { contrast: options?.contrast ?? 0, threshold: options?.threshold ?? 150,
+        invert: options?.invert ?? false, removeMargins: options?.removeMargins ?? true, cropRect: options?.pdfCropRegion });
+      return { format: 'pdf', rawSvg: result.svg, previewDataUrl: result.dataUrl, sourceImageDataUrl: result.sourceDataUrl,
+        bounds: { minX: 0, minY: 0, maxX: result.width, maxY: result.height, width: result.width, height: result.height },
+        pdfMetadata: { pageCount, selectedPage }, autoCode: cleanCodeFromFileName(fileName), autoName: cleanNameFromFileName(fileName),
+        originalFileName: fileName, fileSizeBytes: file.size, warnings: ['PDF: confirmá la vista. Si hay cotas o varias vistas, recortá la pieza en el editor.'] };
+    } finally { await task.destroy(); }
   }
 }
 

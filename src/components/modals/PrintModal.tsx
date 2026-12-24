@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Code
 } from 'lucide-react';
-import { LabelTemplate, Piece, PrintJob } from '../../types/index.ts';
+import { LabelTemplate, Piece, PrintJob, ZebraPrinterConfig } from '../../types/index.ts';
 import { generateZpl } from '../../services/zpl/zplGenerator.ts';
 import { 
   sendZplToZebra, 
@@ -28,6 +28,8 @@ interface PrintModalProps {
   piece: Piece;
   template: LabelTemplate;
   zebraStatus: ZebraStatusResult;
+  zebraConfig: ZebraPrinterConfig;
+  initialCopies?:number;
   onRecordPrintJob: (job: PrintJob) => Promise<void>;
 }
 
@@ -36,7 +38,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   onClose,
   piece,
   template,
-  zebraStatus,
+  zebraStatus,zebraConfig,initialCopies=1,
   onRecordPrintJob
 }) => {
   useScrollLock(isOpen);
@@ -49,11 +51,11 @@ export const PrintModal: React.FC<PrintModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  const [copies, setCopies] = useState<number>(1);
+  const [copies, setCopies] = useState<number>(initialCopies);
   const [printMethod, setPrintMethod] = useState<'zebra_browser_print' | 'zebra_usb' | 'pdf_download' | 'zpl_file' | 'png_file'>(
     zebraStatus.isAvailable ? 'zebra_browser_print' : 'pdf_download'
   );
-  const [darkness, setDarkness] = useState<number>(20);
+  const [darkness, setDarkness] = useState<number>(zebraConfig.darkness);
   const [isPrinting, setIsPrinting] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showZplCode, setShowZplCode] = useState<boolean>(false);
@@ -69,7 +71,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
         if (isMounted) {
           setPreviewDataUrl(canvas.toDataURL('image/png'));
         }
-        const zpl = await generateZpl(template, piece, { copies, darkness });
+        const zpl = await generateZpl(template, piece, { copies, darkness, printSpeed:zebraConfig.printSpeed });
         if (isMounted) {
           setGeneratedZpl(zpl);
         }
@@ -87,9 +89,8 @@ export const PrintModal: React.FC<PrintModalProps> = ({
     setIsPrinting(true);
     setStatusMessage(null);
 
-    const zpl = await generateZpl(template, piece, { copies, darkness });
-
     try {
+      const zpl = await generateZpl(template, piece, { copies, darkness, printSpeed:zebraConfig.printSpeed });
       if (printMethod === 'zebra_browser_print') {
         const res = await sendZplToZebra(zpl, zebraStatus.activeDevice);
         if (res.success) {

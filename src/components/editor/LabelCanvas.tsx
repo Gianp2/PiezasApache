@@ -1,3 +1,4 @@
+import { labelDrawingSvg, barcodeCanvas } from '../../services/export/labelDrawing.ts';
 import React, { useRef, useState, useEffect } from 'react';
 import { AlertTriangle, LayoutGrid, ChevronDown, ChevronUp } from 'lucide-react';
 import { LabelTemplate, Piece, LabelElement, LayoutWarning } from '../../types/index.ts';
@@ -35,6 +36,9 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
 }) => {
   const [showAllWarnings, setShowAllWarnings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const draftRef=useRef<LabelElement|null>(null);
+  const [draftElement,setDraftElement]=useState<LabelElement|null>(null);
+  const previewElement=(el:LabelElement)=>{draftRef.current=el;setDraftElement(el)};
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState<string | null>(null); // 'se' | 'sw' | 'ne'
   const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -128,7 +132,7 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
         newX = Math.max(0, Math.min(template.widthMm - selectedElement.widthMm, newX));
         newY = Math.max(0, Math.min(template.heightMm - selectedElement.heightMm, newY));
 
-        onUpdateElement({
+        previewElement({
           ...selectedElement,
           xMm: Number(newX.toFixed(2)),
           yMm: Number(newY.toFixed(2))
@@ -161,7 +165,7 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
         newW = Math.min(template.widthMm - newX, Math.max(4, newW));
         newH = Math.min(template.heightMm - newY, Math.max(4, newH));
 
-        onUpdateElement({
+        previewElement({
           ...selectedElement,
           xMm: Number(newX.toFixed(2)),
           yMm: Number(newY.toFixed(2)),
@@ -177,11 +181,14 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
 
     const handleTouchMove = (e: TouchEvent) => {
       if (e.touches.length === 1) {
+        if(e.cancelable)e.preventDefault();
         handleMove(e.touches[0].clientX, e.touches[0].clientY);
       }
     };
 
     const handleEnd = () => {
+      const final=draftRef.current;draftRef.current=null;setDraftElement(null);
+      if(final)onUpdateElement(final);
       setIsDragging(false);
       setIsResizing(null);
     };
@@ -222,7 +229,7 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
         e.touches[0].clientY - e.touches[1].clientY
       );
       const ratio = dist / initialPinchDist;
-      const targetZoom = Math.max(0.4, Math.min(2.5, Number((initialPinchZoom * ratio).toFixed(2))));
+      const targetZoom = Math.max(0.4, Math.min(4, Number((initialPinchZoom * ratio).toFixed(2))));
       onZoomChange(targetZoom);
     }
   };
@@ -286,7 +293,7 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
       onTouchStart={handleContainerTouchStart}
       onTouchMove={handleContainerTouchMove}
       onTouchEnd={handleContainerTouchEnd}
-      className="relative flex-1 w-full h-full bg-neutral-100 dark:bg-neutral-950 flex flex-col items-center justify-center p-3 sm:p-6 overflow-auto select-none"
+      className="relative flex-1 w-full min-h-[45vh] lg:min-h-0 h-full bg-neutral-100 dark:bg-neutral-950 flex flex-col items-center justify-center p-3 sm:p-6 overflow-auto select-none"
     >
       {/* Physical Space & Feasibility Warning Banner */}
       {warnings && warnings.length > 0 && (
@@ -428,7 +435,8 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
             />
 
             {/* Render Elements */}
-            {template.elements.map((el) => {
+            {template.elements.map((element) => {
+              const el=draftElement?.id===element.id?draftElement:element;
               if (el.visible === false) return null;
 
               const isSelected = el.id === selectedElementId;
@@ -459,7 +467,7 @@ onClick={(e) => e.stopPropagation()}
                 >
                   {/* Element Content Render */}
                   <div className="w-full h-full flex flex-col justify-center overflow-hidden pointer-events-none">
-                    {renderElementContent(el, piece, width, height)}
+                    {renderElementContent(el, piece, width, height, zoom)}
                   </div>
 
                   {/* Resize Handles (Visible when selected & unlocked) */}
@@ -505,13 +513,13 @@ onClick={(e) => e.stopPropagation()}
   );
 };
 
-function renderElementContent(el: LabelElement, piece: Piece, wPx: number, hPx: number) {
+function renderElementContent(el: LabelElement, piece: Piece, wPx: number, hPx: number, zoom: number) {
   switch (el.type) {
     case 'code':
       return (
         <div
           style={{
-            fontSize: `${(el.fontSizePt || 14) * 1.3}px`,
+            fontSize: `${(el.fontSizePt || 14) * 1.333 * zoom}px`,
             fontWeight: el.fontWeight === 'bold' ? 700 : 400,
             textAlign: el.textAlign || 'left'
           }}
@@ -526,7 +534,7 @@ function renderElementContent(el: LabelElement, piece: Piece, wPx: number, hPx: 
       return (
         <div
           style={{
-            fontSize: `${(el.fontSizePt || 9) * 1.3}px`,
+            fontSize: `${(el.fontSizePt || 9) * 1.333 * zoom}px`,
             fontWeight: el.fontWeight === 'bold' ? 700 : 500,
             textAlign: el.textAlign || 'left'
           }}
@@ -541,7 +549,7 @@ function renderElementContent(el: LabelElement, piece: Piece, wPx: number, hPx: 
       return (
         <div
           style={{
-            fontSize: `${(el.fontSizePt || 8) * 1.3}px`,
+            fontSize: `${(el.fontSizePt || 8) * 1.333 * zoom}px`,
             textAlign: el.textAlign || 'left'
           }}
           className="text-neutral-700 truncate px-0.5 leading-tight select-none"
@@ -552,60 +560,22 @@ function renderElementContent(el: LabelElement, piece: Piece, wPx: number, hPx: 
 
     case 'drawing':
       return (
-        <div
+        <img
           style={{
-            transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined
+            filter: el.invertColors ? 'invert(1)' : undefined
           }}
           className="w-full h-full flex items-center justify-center p-0.5 overflow-hidden [&>svg]:w-full [&>svg]:h-full [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:object-contain select-none"
-          dangerouslySetInnerHTML={{ __html: piece.rawSvg }}
-        />
+          src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(labelDrawingSvg(piece.rawSvg,el.rotation,el.strokeWidthMm,el.widthMm,el.heightMm))} alt="Vista de pieza" data-piece-preview="true" />
       );
 
     case 'barcode':
-      return (
-        <div className="w-full h-full flex flex-col items-center justify-center overflow-hidden">
-          {/* Simulated 1D Barcode with vector lines */}
-          <div className="flex-1 w-full flex items-stretch justify-center gap-[2px] px-1 py-0.5 bg-white">
-            {Array.from({ length: Math.min(38, Math.floor(wPx / 4)) }).map((_, i) => (
-              <div
-                key={i}
-                className="bg-black"
-                style={{
-                  width: (i % 3 === 0 || i % 7 === 0) ? '3px' : '1.5px'
-                }}
-              />
-            ))}
-          </div>
-          {el.includeTextUnderBarcode !== false && (
-            <span className="text-[9px] font-mono tracking-wider font-semibold text-neutral-900 truncate">
-              {piece.code}
-            </span>
-          )}
-        </div>
-      );
-
     case 'qrcode':
-      return (
-        <div className="w-full h-full flex flex-col items-center justify-center p-0.5 bg-white border border-neutral-300">
-          {/* Schematic QR Code representation */}
-          <div className="w-full h-full grid grid-cols-5 gap-0.5 p-0.5">
-            <div className="bg-black col-span-2 row-span-2 border-2 border-white" />
-            <div className="bg-black" />
-            <div className="bg-black col-span-2 row-span-2 border-2 border-white" />
-            <div className="bg-transparent" />
-            <div className="bg-black" />
-            <div className="bg-transparent" />
-            <div className="bg-black col-span-2 row-span-2 border-2 border-white" />
-            <div className="bg-black" />
-            <div className="bg-black col-span-2" />
-          </div>
-        </div>
-      );
+      return <BarcodePreview element={el} code={piece.code}/>;
 
     case 'date':
       return (
         <div
-          style={{ fontSize: `${(el.fontSizePt || 7) * 1.3}px` }}
+          style={{ fontSize: `${(el.fontSizePt || 7) * 1.333 * zoom}px` }}
           className="font-mono text-neutral-600 truncate px-0.5"
         >
           {new Date().toISOString().slice(0, 10)}
@@ -615,7 +585,7 @@ function renderElementContent(el: LabelElement, piece: Piece, wPx: number, hPx: 
     case 'quantity':
       return (
         <div
-          style={{ fontSize: `${(el.fontSizePt || 8) * 1.3}px` }}
+          style={{ fontSize: `${(el.fontSizePt || 8) * 1.333 * zoom}px` }}
           className="font-mono font-bold text-neutral-700 truncate px-0.5"
         >
           {el.prefix || 'CANT:'} {el.customText || '1 UN'}
@@ -637,4 +607,10 @@ function renderElementContent(el: LabelElement, piece: Piece, wPx: number, hPx: 
     default:
       return null;
   }
+}
+
+function BarcodePreview({element,code}:{element:LabelElement;code:string}) {
+ const [url,setUrl]=useState(''),[error,setError]=useState(false);
+ useEffect(()=>{let cancelled=false;setUrl('');setError(false);barcodeCanvas(element,code).then(c=>{if(!cancelled)setUrl(c.toDataURL())}).catch(()=>{if(!cancelled)setError(true)});return()=>{cancelled=true}},[element.type,element.barcodeFormat,element.includeTextUnderBarcode,element.qrErrorCorrection,code]);
+ return error?<span className="text-[9px] text-red-600">Código inválido</span>:url?<img src={url} alt={element.type==='qrcode'?'QR':'Código de barras'} className="w-full h-full object-contain" draggable={false}/>:null;
 }

@@ -104,22 +104,10 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
 
         {/* Format Selectors and View Mode */}
         <div className="flex items-center gap-2">
-          {/* Format Tabs (Interactive filter control) */}
-          <div className="flex items-center gap-1 p-0.5 bg-neutral-100 dark:bg-neutral-800 rounded-md text-xs">
-            {['all', 'dxf', 'svg', 'png', 'jpg'].map((fmt) => (
-              <button
-                key={fmt}
-                onClick={() => setSelectedFormat(fmt)}
-                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                  selectedFormat === fmt
-                    ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
-                }`}
-              >
-                {fmt === 'all' ? 'Todos' : fmt.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          <select aria-label="Formato de archivo" value={selectedFormat} onChange={e=>setSelectedFormat(e.target.value)} className="min-w-0 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-md px-3 py-2 text-xs">
+            <option value="all">Todos los formatos</option>
+            {[...new Set(pieces.map(p=>p.fileType))].sort().map(fmt=><option key={fmt} value={fmt}>{fmt.toUpperCase()}</option>)}
+          </select>
 
           {/* Grid / Table Toggle */}
           <div className="flex items-center gap-1 p-0.5 bg-neutral-100 dark:bg-neutral-800 rounded-md text-xs">
@@ -167,10 +155,9 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
                 onClick={() => onSelectPieceForEditor(p)}
                 className="h-44 bg-neutral-50 dark:bg-neutral-950 p-4 flex items-center justify-center border-b border-neutral-200 dark:border-neutral-800 cursor-pointer group"
               >
-                <div
+                <img
                   className="w-full h-full max-h-36 flex items-center justify-center text-neutral-800 dark:text-neutral-200 group-hover:scale-105 transition-transform [&>svg]:w-full [&>svg]:h-full"
-                  dangerouslySetInnerHTML={{ __html: p.rawSvg }}
-                />
+                  src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
               </div>
 
               {/* Body */}
@@ -267,10 +254,9 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
                         onClick={() => onSelectPieceForEditor(p)}
                         className="w-10 h-10 rounded border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 flex items-center justify-center p-0.5 cursor-pointer"
                       >
-                        <div 
+                        <img
                           className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-                          dangerouslySetInnerHTML={{ __html: p.rawSvg }}
-                        />
+                          src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
                       </div>
                     </td>
                     <td className="py-2.5 px-4 font-mono font-bold text-neutral-900 dark:text-neutral-100">
@@ -320,10 +306,9 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
                     onClick={() => onSelectPieceForEditor(p)}
                     className="w-12 h-12 rounded border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-1 cursor-pointer shrink-0"
                   >
-                    <div 
+                    <img
                       className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-                      dangerouslySetInnerHTML={{ __html: p.rawSvg }}
-                    />
+                      src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">

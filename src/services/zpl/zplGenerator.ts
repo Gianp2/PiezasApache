@@ -1,3 +1,4 @@
+import { renderLabelToCanvas } from '../export/pdfExport.ts';
 import { LabelTemplate, Piece, LabelDpi, LabelElement } from '../../types/index.ts';
 
 export function mmToDots(mm: number, dpi: LabelDpi): number {
@@ -120,133 +121,16 @@ export async function generateZpl(
   piece: Piece,
   options: ZplGenerationOptions = {}
 ): Promise<string> {
-  const dpi = template.dpi || 203;
-  const copies = options.copies || 1;
-  const darkness = options.darkness ?? 20;
-  const speed = options.printSpeed ?? 4;
-
-  const totalWidthDots = mmToDots(template.widthMm, dpi);
-  const totalHeightDots = mmToDots(template.heightMm, dpi);
-
-  const lines: string[] = [];
-
-  // Start format
-  lines.push('^XA');
-  lines.push('^CI28'); // Enable UTF-8 encoding
-  lines.push(`^PW${totalWidthDots}`); // Print width
-  lines.push(`^LL${totalHeightDots}`); // Label length
-  lines.push('^LS0'); // Label shift
-  lines.push(`~SD${darkness}`); // Set darkness
-  lines.push(`^PR${speed},${speed}`); // Print speed
-
-  // Process elements
-  for (const el of template.elements) {
-    if (el.visible === false) continue;
-
-    const xDots = mmToDots(el.xMm, dpi);
-    const yDots = mmToDots(el.yMm, dpi);
-    const wDots = mmToDots(el.widthMm, dpi);
-    const hDots = mmToDots(el.heightMm, dpi);
-
-    switch (el.type) {
-      case 'code': {
-        const textVal = (el.prefix || '') + (piece.code || 'PIEZA-000') + (el.suffix || '');
-        const fontHeight = Math.max(16, mmToDots((el.fontSizePt || 14) * 0.3527, dpi));
-        const fontWidth = Math.round(fontHeight * 0.8);
-        lines.push(`^FO${xDots},${yDots}^A0N,${fontHeight},${fontWidth}^FD${textVal}^FS`);
-        break;
-      }
-
-      case 'name': {
-        const textVal = (el.prefix || '') + (piece.name || piece.code || '') + (el.suffix || '');
-        const fontHeight = Math.max(14, mmToDots((el.fontSizePt || 9) * 0.3527, dpi));
-        const fontWidth = Math.round(fontHeight * 0.75);
-        // Field block for multi-line support
-        lines.push(`^FO${xDots},${yDots}^FB${wDots},2,2,L,0^A0N,${fontHeight},${fontWidth}^FD${textVal}^FS`);
-        break;
-      }
-
-      case 'custom_text': {
-        const textVal = el.customText || '';
-        const fontHeight = Math.max(12, mmToDots((el.fontSizePt || 8) * 0.3527, dpi));
-        const fontWidth = Math.round(fontHeight * 0.75);
-        lines.push(`^FO${xDots},${yDots}^A0N,${fontHeight},${fontWidth}^FD${textVal}^FS`);
-        break;
-      }
-
-      case 'barcode': {
-        const codeVal = piece.code || '12345678';
-        const barHeight = Math.max(20, hDots - 15);
-        const showText = el.includeTextUnderBarcode ? 'Y' : 'N';
-        // Code 128
-        lines.push(`^FO${xDots},${yDots}^BY2,3,${barHeight}`);
-        lines.push(`^BCN,${barHeight},${showText},N,N,A^FD${codeVal}^FS`);
-        break;
-      }
-
-      case 'qrcode': {
-        const qrData = piece.code || 'QR-CODE';
-        // QR magnification: 1 to 10
-        let mag = Math.round(Math.min(wDots, hDots) / 32);
-        mag = Math.max(2, Math.min(10, mag));
-        lines.push(`^FO${xDots},${yDots}^BQN,2,${mag}^FDQA,${qrData}^FS`);
-        break;
-      }
-
-      case 'date': {
-        const d = new Date();
-        const dateStr = (el.prefix || '') + `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}` + (el.suffix || '');
-        const fontHeight = Math.max(12, mmToDots((el.fontSizePt || 7) * 0.3527, dpi));
-        const fontWidth = Math.round(fontHeight * 0.75);
-        lines.push(`^FO${xDots},${yDots}^A0N,${fontHeight},${fontWidth}^FD${dateStr}^FS`);
-        break;
-      }
-
-      case 'quantity': {
-        const qtyStr = el.customText || el.prefix || 'CANT: 1 UDS';
-        const fontHeight = Math.max(12, mmToDots((el.fontSizePt || 8) * 0.3527, dpi));
-        const fontWidth = Math.round(fontHeight * 0.75);
-        lines.push(`^FO${xDots},${yDots}^A0N,${fontHeight},${fontWidth}^FD${qtyStr}^FS`);
-        break;
-      }
-
-      case 'rect_box': {
-        const borderDots = Math.max(1, mmToDots(el.borderWidthMm || 0.4, dpi));
-        lines.push(`^FO${xDots},${yDots}^GB${wDots},${hDots},${borderDots}^FS`);
-        break;
-      }
-
-      case 'line': {
-        const borderDots = Math.max(1, mmToDots(el.borderWidthMm || 0.4, dpi));
-        lines.push(`^FO${xDots},${yDots}^GB${wDots},${borderDots},${borderDots}^FS`);
-        break;
-      }
-
-      case 'drawing': {
-        if (piece.rawSvg) {
-          try {
-            const gfaCmd = await convertSvgToZplGfa(
-              piece.rawSvg,
-              wDots,
-              hDots,
-              el.strokeWidthMm || 0.5,
-              el.invertColors || false
-            );
-            if (gfaCmd) {
-              lines.push(`^FO${xDots},${yDots}${gfaCmd}^FS`);
-            }
-          } catch (e) {
-            console.error('Error generating graphic field for piece drawing', e);
-          }
-        }
-        break;
-      }
-    }
-  }
-
-  // Print quantity copies
-  lines.push(`^PQ${copies},0,1,Y`);
-  lines.push('^XZ');
-
-  return lines.join('\n');
+  const dpi=template.dpi||203;
+  const copies=Math.max(1,Math.min(9999,Math.floor(options.copies||1)));
+  const width=mmToDots(template.widthMm,dpi), height=mmToDots(template.heightMm,dpi);
+  const render=await renderLabelToCanvas(template,{...piece,...options.overridePiece},(dpi===203?8: dpi/25.4)/3.7795);
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d');if(!ctx)throw new Error('No se pudo generar la etiqueta.');
+  ctx.drawImage(render,0,0,width,height);
+  const pixels=ctx.getImageData(0,0,width,height).data;
+  const bytesPerRow=Math.ceil(width/8), total=bytesPerRow*height;
+  const rows:string[]=[];
+  for(let y=0;y<height;y++){let row='';for(let b=0;b<bytesPerRow;b++){let value=0;for(let bit=0;bit<8;bit++){const x=b*8+bit,i=(y*width+x)*4;if(x<width && (pixels[i]*.299+pixels[i+1]*.587+pixels[i+2]*.114)<160)value|=1<<(7-bit);}row+=value.toString(16).padStart(2,'0').toUpperCase();}rows.push(row);}
+  return ['^XA',`^PW${width}`,`^LL${height}`,'^LS0',`~SD${Math.max(0,Math.min(30,options.darkness??20))}`,`^PR${Math.max(2,Math.min(6,options.printSpeed??4))}`,`^FO0,0^GFA,${total},${total},${bytesPerRow},${rows.join('')}^FS`,`^PQ${copies},0,1,N`,'^XZ'].join('\n');
 }

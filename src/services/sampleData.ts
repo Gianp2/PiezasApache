@@ -124,6 +124,15 @@ export const INITIAL_PIECES: Piece[] = [
 
 export const INITIAL_TEMPLATES: LabelTemplate[] = [
   {
+    id: 'tpl-57x20-apache', name: 'Apache · 57 × 20 mm', description: 'Código centrado y dibujo proporcional.',
+    widthMm: 57, heightMm: 20, orientation: 'landscape', dpi: 203, marginMm: 1,
+    isDefault: true, isCustom: false, createdAt: Date.now(),
+    elements: [
+      { id: 'apache-code', type: 'code', xMm: 1, yMm: 1, widthMm: 55, heightMm: 5, fontSizePt: 11, fontWeight: 'bold', textAlign: 'center' },
+      { id: 'apache-drawing', type: 'drawing', xMm: 1, yMm: 6.5, widthMm: 55, heightMm: 12.5, rotation: 0, strokeWidthMm: 0.25 }
+    ]
+  },
+  {
     id: 'tpl-80x50-default',
     name: 'Industrial Estándar 80×50 mm',
     description: 'Dibujo, nombre y código de pieza. Los demás elementos se agregan desde el editor.',
@@ -132,7 +141,7 @@ export const INITIAL_TEMPLATES: LabelTemplate[] = [
     orientation: 'landscape',
     dpi: 203,
     marginMm: 2,
-    isDefault: true,
+    isDefault: false,
     isCustom: false,
     createdAt: Date.now() - 86400000 * 10,
     elements: [

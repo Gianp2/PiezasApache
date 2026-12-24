@@ -3,10 +3,10 @@ import { processImageFile } from '../imageProcessor.ts';
 
 export class ImageAdapter implements FormatAdapter {
   id = 'image-adapter';
-  supportedFormats: DetectedFileType[] = ['png', 'jpg', 'bmp'];
+  supportedFormats: DetectedFileType[] = ['png', 'jpg', 'bmp', 'webp', 'gif'];
 
   supports(detection: DetectionResult): boolean {
-    return ['png', 'jpg', 'bmp'].includes(detection.detectedFormat);
+    return ['png', 'jpg', 'bmp', 'webp', 'gif'].includes(detection.detectedFormat);
   }
 
   async process(file: File | Blob, fileName: string, options?: AdapterOptions): Promise<NormalizedDrawing> {
@@ -24,6 +24,7 @@ export class ImageAdapter implements FormatAdapter {
     return {
       format: fmt,
       rawSvg: result.svg,
+      sourceImageDataUrl: result.sourceDataUrl,
       previewDataUrl: result.dataUrl,
       bounds: {
         minX: 0,
@@ -42,7 +43,7 @@ export class ImageAdapter implements FormatAdapter {
       autoName: cleanNameFromFileName(fileName),
       originalFileName: fileName,
       fileSizeBytes: file.size,
-      warnings: []
+      warnings: ['Imagen rasterizada: si contiene cotas o varias vistas, recortá únicamente la pieza antes de imprimir.']
     };
   }
 }
