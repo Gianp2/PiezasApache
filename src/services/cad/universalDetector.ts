@@ -155,7 +155,7 @@ export async function detectFileFormat(file: File | Blob, fileName: string = '')
   }
   if (['sldprt', 'sldasm', 'slddrw'].includes(ext)) {
     const compound = [0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1].every((v,i) => bytes[i] === v);
-    if (!compound) return { detectedFormat: 'unknown', extensionFromFileName: ext, isExtensionMismatch: false, confidence: 0, signatureDesc: 'Cabecera SolidWorks no válida' };
+    if (!compound) return { detectedFormat: ext as DetectedFileType, extensionFromFileName: ext, isExtensionMismatch: false, confidence: 0.3, signatureDesc: 'Archivo nativo por extensión; SolidWorks debe validar el contenido' };
     return { detectedFormat: ext as DetectedFileType, extensionFromFileName: ext, isExtensionMismatch: false, confidence: 0.8, signatureDesc: 'Contenedor CAD compuesto; validación final por SolidWorks' };
   }
   // Neutral 3D CAD and mesh formats. STEP is also detected by its ISO header.

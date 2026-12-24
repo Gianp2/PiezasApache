@@ -6,7 +6,7 @@ import { ImageAdapter } from './adapters/imageAdapter.ts';
 import { MeshAdapter } from './adapters/meshAdapter.ts';
 import { DwgAdapter } from './adapters/dwgAdapter.ts';
 import { Piece } from '../../types/index.ts';
-import { requestSolidWorksConversion } from '../solidWorksConnector.ts';
+import { requestSolidWorksConversion, NATIVE_MAX_BYTES } from '../solidWorksConnector.ts';
 
 export class UniversalPlanRecognizer {
   private adapters: FormatAdapter[] = [];
@@ -35,11 +35,31 @@ export class UniversalPlanRecognizer {
   ): Promise<{ detection: DetectionResult; drawing: NormalizedDrawing }> {
     const finalName = fileName || (file instanceof File ? file.name : 'PLANO');
     if (!file.size) throw new Error('El archivo está vacío.');
-    if (file.size > 50 * 1024 * 1024) throw new Error('El archivo supera 50 MB. Exportá una vista individual.');
+    if (file.size > NATIVE_MAX_BYTES) throw new Error('El archivo supera 100 MB. Exportá una vista individual.');
     const detection = await detectFileFormat(file, finalName);
     if (['sldprt', 'sldasm', 'slddrw'].includes(detection.detectedFormat)) {
-      const realView = await requestSolidWorksConversion(file instanceof File ? file : new File([file], finalName));
-      const drawing = await new ImageAdapter().process(realView, realView.name, options);
+      const nativeFile = file instanceof File && file.name === finalName ? file : new File([file], finalName);
+      let result = await requestSolidWorksConversion(nativeFile, options?.solidWorksReferences, options?.solidWorksRaster);
+      const process = async () => {
+        const actual = await detectFileFormat(result.file, result.file.name);
+        if (actual.detectedFormat !== result.format) throw new Error('La exportación del conector no coincide con el formato esperado.');
+        return result.format === 'step'
+          ? await new MeshAdapter().processFormat(result.file, result.file.name, 'step', options)
+          : result.format === 'pdf'
+            ? await new (await import('./adapters/pdfAdapter.ts')).PdfAdapter().process(result.file, result.file.name, options)
+            : await new ImageAdapter().process(result.file, result.file.name, options);
+      };
+      let drawing:NormalizedDrawing;
+      try { drawing=await process(); }
+      catch(error) {
+        if(result.format!=='step'||options?.meshView||options?.solidWorksRaster)throw error;
+        result=await requestSolidWorksConversion(nativeFile,options?.solidWorksReferences,true);
+        if(result.format!=='png')throw error;
+        drawing=await process();
+        drawing.warnings.push('La malla STEP no pudo procesarse; se utilizó la imagen real alternativa de SolidWorks.');
+      }
+      drawing.solidWorksRaster=result.format==='png';
+      drawing.warnings.push(...result.warnings);
       drawing.format = detection.detectedFormat;
       drawing.originalFileName = finalName;
       drawing.fileSizeBytes = file.size;

@@ -1,5 +1,5 @@
 import type {AdapterOptions, DetectedFileType, DetectionResult, FormatAdapter,NormalizedDrawing} from '../types.ts';
-import {projectMesh,type MeshData} from '../meshGeometry.ts';
+import {projectMesh,chooseMeshView,type MeshData} from '../meshGeometry.ts';
 import {processImageFile} from '../imageProcessor.ts';
 
 const cached = new WeakMap<Blob,Promise<MeshData[]>>();
@@ -30,8 +30,8 @@ export class MeshAdapter implements FormatAdapter {
    return this.processFormat(file,fileName,format,options);
  }
  async processFormat(file:File|Blob,fileName:string,format:DetectedFileType,options?:AdapterOptions):Promise<NormalizedDrawing>{
-   const view=options?.meshView||'isometric';
    const models=await loadMeshes(file,format);
+   const view=options?.meshView||chooseMeshView(models);
    const {projected,minX,minY,maxX,maxY,total}=projectMesh(models,view);
    const scale=1000/Math.max(maxX-minX,maxY-minY),pad=8;
    const canvas=document.createElement('canvas');

@@ -16,6 +16,7 @@ export interface DetectionResult {
 export interface NormalizedDrawing {
   format: DetectedFileType;
   meshView?: import('./meshGeometry.ts').MeshView;
+  solidWorksRaster?: boolean;
   sourceDxf?: string;
   sourceSvg?: string;
   cropRegion?: {x:number;y:number;width:number;height:number};
@@ -45,6 +46,8 @@ export interface NormalizedDrawing {
 }
 
 export interface AdapterOptions {
+  solidWorksReferences?: readonly File[];
+  solidWorksRaster?: boolean;
   meshView?: import('./meshGeometry.ts').MeshView;
   activeLayers?: Record<string, boolean>;
   threshold?: number;

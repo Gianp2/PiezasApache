@@ -12,7 +12,8 @@ assert.equal((await detectFileFormat(new Blob([dxf]),'x.txt')).detectedFormat,'d
 assert.equal((await detectFileFormat(new Blob(['ACTEST']),'x.txt')).detectedFormat,'unknown');
 assert.equal((await detectFileFormat(new Blob(['RIFFxxxxWEBP']),'x.jpg')).detectedFormat,'webp');
 assert.equal((await detectFileFormat(new Blob(['GIF89a']),'x.gif')).detectedFormat,'gif');
-assert.equal((await detectFileFormat(new Blob(['garbage']),'x.sldprt')).detectedFormat,'unknown');
+assert.equal((await detectFileFormat(new Blob(['garbage']),'x.sldprt')).confidence,0.3); // Native validator makes final decision.
+assert.equal((await detectFileFormat(new Blob([Uint8Array.of(0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1)]),'x.SLDASM')).detectedFormat,'sldasm');
 if(process.argv[2]) {
  const real = await readFile(process.argv[2]);
  const det = await detectFileFormat(new Blob([real]),'171188500 (1).dwg');
@@ -23,9 +24,10 @@ console.log('Pruebas CAD: OK (capas, detecciones, archivo corrupto y extensión 
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
 
-import { parseStl, parseObj, projectMesh } from '../src/services/cad/meshGeometry.ts';
+import { parseStl, parseObj, projectMesh, chooseMeshView } from '../src/services/cad/meshGeometry.ts';
 const obj=parseObj('v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3');
 assert.equal(projectMesh(obj,'top').total,1);
+assert.equal(chooseMeshView(obj),'top');
 assert.equal(projectMesh(obj,'top').maxX,10);
 assert.throws(()=>parseObj('v 0 0 0\nf 1 2 3'));
 const ascii='solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 5 0 0\nvertex 0 5 0\nendloop\nendfacet\nendsolid a';

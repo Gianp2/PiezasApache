@@ -18,6 +18,7 @@ import JSZip from 'jszip';
 import { Piece, LabelTemplate } from '../../types/index.ts';
 import {CropDrawingModal} from '../editor/CropDrawingModal.tsx';
 import {svgToPreviewDataUrl} from '../../services/cad/adapters/dxfAdapter.ts';
+import { isSolidWorksFile } from '../../services/solidWorksConnector.ts';
 import { planRecognizer, cleanPieceCode } from '../../services/cad/universalRecognizer.ts';
 import { DetectionResult, NormalizedDrawing } from '../../services/cad/types.ts';
 import { exportBatchPdf } from '../../services/export/pdfExport.ts';
@@ -120,7 +121,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
       try {
         // Universal Recognition & Processing (handles DXF, SVG, PNG, JPG, BMP, PDF, DWG)
-        const { detection, drawing } = await planRecognizer.recognizeAndProcess(item.file, item.fileName);
+        const { detection, drawing } = await planRecognizer.recognizeAndProcess(item.file, item.fileName, {solidWorksReferences: /\.sld(asm|drw)$/i.test(item.fileName)?items.filter(x=>x.id!==item.id&&isSolidWorksFile(x.fileName)&&x.fileName.toLowerCase()!==item.fileName.toLowerCase()).map(x=>x.file):[]});
 
         // Convert to Piece
         const piece = planRecognizer.convertNormalizedToPiece(
@@ -327,7 +328,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
   };
 
   const toggleSelectAll = (checked: boolean) => {
-    setItems((prev) => prev.map((it) => ({ ...it, selected: checked && (!it.warnings?.length || !!it.reviewed) })));
+    setItems((prev) => prev.map((it) => ({ ...it, selected: checked && it.status==="ready" && (!it.warnings?.length || !!it.reviewed) })));
   };
 
   const removeItem = (id: string) => {
@@ -355,7 +356,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
 
         {items.length > 0 && (
           <button
-            onClick={clearAll}
+            onClick={clearAll} disabled={isProcessing||isExporting}
             className="text-xs text-neutral-500 hover:text-red-500 transition-colors"
           >
             Limpiar lista de lote
@@ -392,7 +393,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
             ref={fileInputRef}
             type="file"
             multiple
-            onChange={(e) => handleFilesSelected(e.target.files)}
+            onChange={(e) => { handleFilesSelected(e.target.files);e.target.value=""; }}
             className="hidden"
           />
           <div className="w-12 h-12 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center mx-auto mb-3 text-neutral-700 dark:text-neutral-300">
@@ -465,11 +466,11 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <button
                 onClick={handleProcessBatch}
-                disabled={isProcessing}
+                disabled={isProcessing||isExporting}
                 className="flex items-center gap-1.5 px-4 py-2 font-semibold text-white bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 rounded-lg transition-colors disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isProcessing ? 'animate-spin' : ''}`} />
-                <span>Reconocer Geometrías ({items.filter((i) => i.status === 'pending').length})</span>
+                <span>Procesar / reintentar ({items.filter((i) => i.status === 'pending'||i.status==='error').length})</span>
               </button>
 
               <button
@@ -531,6 +532,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
               <label className="flex items-center gap-2 cursor-pointer font-medium text-neutral-700 dark:text-neutral-300">
                 <input
                   type="checkbox"
+                  disabled={isProcessing||isExporting}
                   checked={items.every((it) => it.selected)}
                   onChange={(e) => toggleSelectAll(e.target.checked)}
                   className="rounded border-neutral-300"
@@ -605,7 +607,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
                     </td>
                     <td className="py-2.5 px-4">
                       <input
-                        type="text"
+                        type="text" disabled={isProcessing||isExporting}
                         value={it.customCode}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -617,7 +619,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
                     <td className="py-2.5 px-4 space-y-1">
                       <input
                         type="text"
-                        placeholder="Descripción..."
+                        disabled={isProcessing||isExporting} placeholder="Descripción..."
                         value={it.customName}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -627,7 +629,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
                       />
                       <input
                         type="text"
-                        placeholder="Material..."
+                        disabled={isProcessing||isExporting} placeholder="Material..."
                         value={it.material}
                         onChange={(e) => {
                           const val = e.target.value;

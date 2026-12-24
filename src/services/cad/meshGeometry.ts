@@ -60,3 +60,21 @@ export function projectMesh(meshes:MeshData[],view:MeshView) {
   if(!total||maxX<=minX||maxY<=minY)throw new Error('La vista elegida no muestra superficie. Probá otra orientación.');
   return {projected,minX,minY,maxX,maxY,total};
 }
+
+/** Select the largest orthographic projected triangle area, useful for flat cut parts. */
+export function chooseMeshView(meshes:MeshData[]):MeshView {
+  let top=0,front=0,right=0,triangles=0;
+  for(const mesh of meshes){
+    const p=mesh.positions, ix=mesh.indices, count=(ix?.length||p.length/3)/3;
+    triangles+=count;
+    if(!Number.isInteger(count)||count<1||triangles>MAX_TRIANGLES)throw new Error('La malla supera el límite o tiene caras inválidas.');
+    for(let i=0;i<count;i++){
+      const a=(ix?ix[i*3]:i*3)*3,b=(ix?ix[i*3+1]:i*3+1)*3,c=(ix?ix[i*3+2]:i*3+2)*3;
+      const ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2];
+      const vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2];
+      right+=Math.abs(uy*vz-uz*vy);front+=Math.abs(uz*vx-ux*vz);top+=Math.abs(ux*vy-uy*vx);
+    }
+  }
+  if(!Number.isFinite(top+front+right)||Math.max(top,front,right)<=0)throw new Error('No se encontraron caras válidas para proyectar.');
+  return top>=front&&top>=right?'top':front>=right?'front':'right';
+}

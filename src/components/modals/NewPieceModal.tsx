@@ -18,6 +18,7 @@ import { planRecognizer } from '../../services/cad/universalRecognizer.ts';
 import { DetectionResult, NormalizedDrawing } from '../../services/cad/types.ts';
 import {CropDrawingModal} from '../editor/CropDrawingModal.tsx';
 import {svgToPreviewDataUrl} from '../../services/cad/adapters/dxfAdapter.ts';
+import { getNativeStatus, isSolidWorksFile, type NativeStatus } from '../../services/solidWorksConnector.ts';
 import { useScrollLock } from '../../services/scrollLock.ts';
 
 interface NewPieceModalProps {
@@ -48,6 +49,15 @@ export const NewPieceModal: React.FC<NewPieceModalProps> = ({
 
   const [cropOpen,setCropOpen]=useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [references,setReferences]=useState<File[]>([]);
+  const [nativeStatus,setNativeStatus]=useState<NativeStatus|null>(null);
+  const [checkingConnector,setCheckingConnector]=useState(false);
+  const referenceInput=useRef<HTMLInputElement>(null);
+  async function checkConnector(){
+    setCheckingConnector(true);
+    try{setNativeStatus(await getNativeStatus());}finally{setCheckingConnector(false);}
+  }
+  useEffect(()=>{if(isOpen)void checkConnector();},[isOpen]);
   const [code, setCode] = useState<string>('');
   const [name, setName] = useState<string>('');
   const [material, setMaterial] = useState<string>('');
@@ -71,9 +81,10 @@ export const NewPieceModal: React.FC<NewPieceModalProps> = ({
 
 
 
-const handleFileDropOrSelect = async (selectedFile: File) => {
+const handleFileDropOrSelect = async (selectedFile: File, refs:File[] = []) => {
   const requestId = ++uploadSequence.current;
   setFile(selectedFile);
+  setReferences(refs);
   setErrorMessage(null);
   setDetectionResult(null);
   setNormalizedDrawing(null);
@@ -93,7 +104,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
         selectedFile.name,
         {
           pdfPageNumber: 1,
-          threshold
+          threshold, solidWorksReferences:refs
         }
       );
 
@@ -145,7 +156,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
 
     try {
       const { drawing } = await planRecognizer.recognizeAndProcess(file, file.name, {
-        activeLayers: activeMap
+        activeLayers: activeMap, solidWorksReferences:references
       });
       if (requestId === uploadSequence.current) {setNormalizedDrawing(drawing);setActiveCadLayers(drawing.layers||[]);}
     } catch (e) {
@@ -164,7 +175,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
     try {
       const { drawing } = await planRecognizer.recognizeAndProcess(file, file.name, {
         pdfPageNumber: newPage,
-        threshold
+        threshold, solidWorksReferences:references
       });
       if (requestId === uploadSequence.current) setNormalizedDrawing(drawing);
     } catch (err: any) {
@@ -183,7 +194,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
     try {
       const { drawing } = await planRecognizer.recognizeAndProcess(file, file.name, {
         threshold: newVal,
-        pdfPageNumber: pdfPage
+        pdfPageNumber: pdfPage, solidWorksReferences:references, meshView:normalizedDrawing?.meshView, solidWorksRaster:normalizedDrawing?.solidWorksRaster
       });
       if (requestId === uploadSequence.current) setNormalizedDrawing(drawing);
     } catch (e) {
@@ -226,10 +237,10 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
           <div>
             <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
               <FileCheck className="w-5 h-5" />
-              <span>Reconocimiento Universal de Planos</span>
+              <span>Cargar pieza</span>
             </h2>
             <p className="text-xs text-neutral-500">
-              Subí un plano real: si el formato no es compatible, se informa el error sin sustituirlo por otra pieza.
+              Seleccioná el archivo y revisá la vista antes de crear la etiqueta.
             </p>
           </div>
           <button
@@ -278,11 +289,29 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
             </div>
           </div>
 
+          {/* Local conversion status and references */}
+          <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 px-3 py-3 space-y-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold flex items-center gap-2"><span className={`w-2 h-2 rounded-full ${nativeStatus?.online?'bg-emerald-500':'bg-amber-500'}`}/> {nativeStatus?.online?'Conector Windows conectado':'Conector Windows no detectado'}</span>
+              <button type="button" disabled={checkingConnector} onClick={checkConnector} className="text-blue-600 dark:text-blue-400 font-semibold">{checkingConnector?'Comprobando…':'Comprobar conexión'}</button>
+            </div>
+            {nativeStatus?.online ? <div className="flex flex-wrap gap-x-4 gap-y-1 text-neutral-500">
+              <span>SolidWorks: {nativeStatus.solidWorksInstalled?'detectado':'no disponible'}</span>
+              <span>DWG / ODA: {nativeStatus.odaInstalled===undefined?'actualizar conector':nativeStatus.odaInstalled?'detectado':'no disponible'}</span>
+              {nativeStatus.version?.split('.')[0]!=='3'&&<span className="text-amber-600">Actualizá el conector a la versión 3.</span>}
+            </div>:<p className="text-neutral-500">Para SLDPRT, SLDASM, SLDDRW y DWG, iniciá el conector local en la PC de la fábrica. Los demás formatos funcionan sin él.</p>}
+            {file&&isSolidWorksFile(file.name)&&<div className="border-t border-neutral-200 dark:border-neutral-800 pt-2 flex flex-wrap gap-2 items-center">
+              <input ref={referenceInput} type="file" accept=".sldprt,.sldasm,.slddrw" multiple hidden onChange={e=>{const refs=Array.from(e.target.files||[]).filter(f=>f.name.toLowerCase()!==file.name.toLowerCase());e.target.value='';void handleFileDropOrSelect(file,refs);}}/>
+              <button type="button" disabled={isProcessing} onClick={()=>referenceInput.current?.click()} className="px-3 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 font-semibold">Adjuntar referencias</button>
+              <span className="text-neutral-500">{references.length?references.length+' archivos asociados':'Documentos vinculados, si el archivo los necesita.'}</span>
+              {references.length>0&&<button type="button" disabled={isProcessing} onClick={()=>handleFileDropOrSelect(file)} className="text-blue-600">Quitar</button>}
+            </div>}
+          </div>
           {/* Processing Indicator */}
           {isProcessing && (
             <div className="p-3 bg-neutral-100 dark:bg-neutral-800 rounded-lg text-xs font-mono text-neutral-600 dark:text-neutral-400 flex items-center gap-2">
               <div className="w-3.5 h-3.5 border-2 border-neutral-600 border-t-transparent rounded-full animate-spin" />
-              <span>Analizando firmas binarias y extrayendo contorno de la pieza...</span>
+              <span>{file&&isSolidWorksFile(file.name)?"Abriendo y convirtiendo en SolidWorks…":"Preparando la vista de la pieza…"}</span>
             </div>
           )}
 
@@ -294,6 +323,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
                 <span>Atención en el archivo</span>
               </div>
               <p>{errorMessage}</p>
+              {file&&<button type="button" className="px-3 py-2 rounded-lg bg-amber-100 dark:bg-amber-900 font-semibold" onClick={()=>handleFileDropOrSelect(file,references)} disabled={isProcessing}>Reintentar archivo</button>}
             </div>
           )}
 
@@ -377,18 +407,27 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
                     </div>
                   )}
 
+                  {file&&/\.sld(prt|asm)$/i.test(file.name)&&nativeStatus?.version?.startsWith('3.')&&<label className="block text-xs space-y-1">
+                    <span className="font-semibold">Representación</span>
+                    <select value={normalizedDrawing.solidWorksRaster?'raster':'model'} disabled={isProcessing} className="w-full rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-2" onChange={async e=>{
+                      const raster=e.target.value==='raster',requestId=++uploadSequence.current; setIsProcessing(true);setErrorMessage(null);
+                      try{const {drawing}=await planRecognizer.recognizeAndProcess(file,file.name,{solidWorksRaster:raster,solidWorksReferences:references,threshold});if(requestId===uploadSequence.current)setNormalizedDrawing(drawing)}
+                      catch(err){if(requestId===uploadSequence.current)setErrorMessage(err instanceof Error?err.message:'No se pudo cambiar la vista.')}
+                      finally{if(requestId===uploadSequence.current)setIsProcessing(false)}
+                    }}><option value="model">Silueta del modelo</option><option value="raster">Imagen de SolidWorks</option></select>
+                  </label>}
                   {normalizedDrawing.meshView && <label className="block space-y-1 text-xs"><span className="font-semibold">Vista del modelo 3D</span>
                     <select className="w-full rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-2"
                       disabled={isProcessing} value={normalizedDrawing.meshView}
                       onChange={async e=>{if(!file)return;const requestId=++uploadSequence.current;setIsProcessing(true);setErrorMessage(null);try{
-                        const {drawing}=await planRecognizer.recognizeAndProcess(file,file.name,{meshView:e.target.value as import('../../services/cad/meshGeometry.ts').MeshView});
+                        const {drawing}=await planRecognizer.recognizeAndProcess(file,file.name,{meshView:e.target.value as import('../../services/cad/meshGeometry.ts').MeshView, solidWorksReferences:references});
                         if(requestId===uploadSequence.current)setNormalizedDrawing(drawing);
                       }catch(err){if(requestId===uploadSequence.current)setErrorMessage(err instanceof Error?err.message:'Vista no disponible');}finally{if(requestId===uploadSequence.current)setIsProcessing(false);}}}>
                       <option value="isometric">Isométrica</option><option value="front">Frontal</option><option value="top">Superior</option><option value="right">Lateral</option>
                     </select>
                   </label>}
                   {/* PDF Page Selector */}
-                  {normalizedDrawing.format === 'pdf' && normalizedDrawing.pdfMetadata && (
+                  {normalizedDrawing.pdfMetadata && (
                     <div className="space-y-2 text-xs">
                       <span className="font-semibold text-neutral-700 dark:text-neutral-300 block">
                         Selector de Página PDF ({normalizedDrawing.pdfMetadata.pageCount} páginas)
@@ -410,7 +449,7 @@ const handleFileDropOrSelect = async (selectedFile: File) => {
                   )}
 
                   {/* Image / Raster Threshold Slider */}
-                  {(['png', 'jpg', 'bmp', 'pdf', 'webp', 'gif'].includes(normalizedDrawing.format)) && (
+                  {(normalizedDrawing.imageMetadata || normalizedDrawing.pdfMetadata) && (
                     <div className="space-y-1.5 text-xs">
                       <div className="flex justify-between">
                         <span className="font-semibold text-neutral-700 dark:text-neutral-300">

@@ -77,7 +77,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
     const neededH = hMm * 3.7795 + 50;
     const scale = Math.min(availableW / neededW, availableH / neededH);
     return Math.max(0.4, Math.min(isMobile ? 1.8 : 3.5, Number((Math.floor(scale * 20) / 20).toFixed(2))));
-  }, []);
+  }, [advanced]);
 
   // Refit on size or viewport changes (including mobile rotation).
   useEffect(() => {

@@ -6,7 +6,7 @@ export function requestDxfConversion(file:Blob, format:'dwg'|'dxf'):Promise<stri
    task=(async()=>{
     const body=new FormData();body.append('file',file,'plano.'+format);
     let response:Response;
-    try {response=await fetch('http://127.0.0.1:5187/convert-dwg',{method:'POST',body,signal:AbortSignal.timeout(60000)})}
+    try {response=await fetch('http://127.0.0.1:5187/convert-dwg',{method:'POST',body,signal:AbortSignal.timeout(120000)})}
     catch {throw new Error('Este archivo CAD binario necesita el conector Windows y ODA File Converter. Abrí el conector y verificá su configuración.')}
     if(!response.ok){const detail=await response.json().catch(()=>null);throw new Error(detail?.message||`El conector CAD respondió ${response.status}.`)}
     const text=await response.text();
