@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Tag, Crop, Layers, Image, SlidersHorizontal, ChevronDown, Check } from 'lucide-react';
 import { LabelTemplate, Piece, LabelElement, ElementType, PresetLayoutId } from '../../types/index.ts';
 import { LeftToolsPanel } from './LeftToolsPanel.tsx';
 import { LabelCanvas } from './LabelCanvas.tsx';
@@ -71,8 +72,9 @@ export const EditorView: React.FC<EditorViewProps> = ({
   const calculateFitZoom = useCallback((wMm: number, hMm: number) => {
     if (typeof window === 'undefined') return 1.0;
     const isMobile = window.innerWidth < 1024;
-    const availableW = isMobile ? window.innerWidth - 57 : window.innerWidth - (advanced ? 600 : 320);
-    const availableH = isMobile ? window.innerHeight - 180 : window.innerHeight - 160;
+    const sidebarWidth = window.innerWidth >= 1280 ? 244 : 0;
+    const availableW = isMobile ? window.innerWidth - 57 : window.innerWidth - sidebarWidth - (advanced ? 570 : 310);
+    const availableH = isMobile ? window.innerHeight - 235 : window.innerHeight - (advanced ? 235 : 195);
     const neededW = wMm * 3.7795 + 50;
     const neededH = hMm * 3.7795 + 50;
     const scale = Math.min(availableW / neededW, availableH / neededH);
@@ -631,26 +633,27 @@ export const EditorView: React.FC<EditorViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-[calc(100dvh-61px)] lg:h-[calc(100dvh-61px)] overflow-hidden">
+    <div className="editor-workspace">
       
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-neutral-200 bg-white dark:bg-neutral-900 dark:border-neutral-800">
-        <div><h2 className="text-sm font-bold">Editor de etiqueta</h2><p className="text-xs text-neutral-500">{currentPiece.code} · {currentTemplate.widthMm} × {currentTemplate.heightMm} mm</p></div>
-        <div className="flex gap-2 flex-wrap">
-        <select aria-label="Plantilla de etiqueta" value={currentTemplate.id} onChange={e=>{const template=templates.find(t=>t.id===e.target.value);if(template)onSelectTemplate(template)}} className="rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2 py-2 text-xs font-semibold max-w-[200px]">
-          {templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-        <button className="rounded-lg border border-neutral-300 dark:border-neutral-700 px-3 py-2 text-xs font-semibold" onClick={()=>currentPiece.sourceDxf?setIsLayersModalOpen(true):setIsImageModalOpen(true)}>{currentPiece.sourceDxf?'Capas del plano':'Ajustar imagen'}</button>
-        <button className="rounded-lg border border-neutral-300 dark:border-neutral-700 px-3 py-2 text-xs font-semibold" onClick={()=>setCropOpen(true)}>Recortar vista</button>
-        <button className="rounded-lg border border-neutral-300 dark:border-neutral-700 px-3 py-2 text-xs" onClick={()=>{setAdvanced(v=>!v);setMobileTab('canvas')}}>{advanced?'Modo simple':'Herramientas avanzadas'}</button></div>
+      <div className="editor-heading">
+        <div className="editor-heading-title"><span className="editor-title-icon"><Tag size={22}/></span><div className="min-w-0"><h2>Editor de etiqueta</h2><p><span className="font-semibold">{currentPiece.code}</span> <span className="editor-separator">·</span> {currentTemplate.widthMm} × {currentTemplate.heightMm} mm</p></div></div>
+        <div className="editor-heading-actions">
+          <label className="editor-template-select"><span className="hidden sm:inline">Plantilla</span><select aria-label="Plantilla de etiqueta" value={currentTemplate.id} onChange={e=>{const template=templates.find(t=>t.id===e.target.value);if(template)onSelectTemplate(template)}}>
+            {templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+          </select></label>
+          <button className="app-secondary" onClick={()=>{setAdvanced(v=>!v);setMobileTab('canvas')}} aria-pressed={advanced}><SlidersHorizontal size={16}/>{advanced?'Modo simple':'Herramientas avanzadas'}</button>
+        </div>
+      </div>
+      <div className="editor-drawing-tools">
+        <span className="editor-tool-label">Dibujo</span>
+        <button className="editor-tool" onClick={()=>currentPiece.sourceDxf?setIsLayersModalOpen(true):setIsImageModalOpen(true)}>{currentPiece.sourceDxf?<Layers size={16}/>:<Image size={16}/>} {currentPiece.sourceDxf?'Capas del plano':'Ajustar imagen'}</button>
+        <button className="editor-tool" onClick={()=>setCropOpen(true)}><Crop size={16}/> Recortar vista</button>
         {advanced && <button type="button" onClick={() => {
           const essentials = currentTemplate.elements.filter(el => el.type === 'drawing' || el.type === 'name' || el.type === 'code');
           commitTemplateChange({ ...currentTemplate, elements: essentials });
           setSelectedElementId(null);
-        }} className="text-xs font-semibold rounded-lg px-3 py-1.5 border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200">
-          Dejar solo dibujo y nombre/código
-        </button>}
+        }} className="editor-tool"><Check size={16}/> Dejar dibujo y código</button>}
       </div>
-
       {saveNotice && <div role="status" className="bg-emerald-50 text-emerald-800 border-b border-emerald-200 text-xs font-semibold px-4 py-2">Plantilla guardada en este navegador.</div>}
       {/* Top Toolbar */}
       <EditorToolbar
@@ -704,7 +707,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
       </div>}
 
       {/* Responsive Layout: 3 columns on desktop (>=1024px), single tabbed view on mobile/tablet (<1024px) */}
-      <div className="flex-1 flex min-h-[45vh] lg:min-h-0 overflow-hidden relative">
+      <div className="editor-body flex-1 flex min-h-[45vh] lg:min-h-0 overflow-hidden relative">
         
         {/* Left Tools & Layouts Panel */}
         <div className={`h-full ${mobileTab === 'tools' ? 'flex flex-1 w-full z-10' : 'hidden'} ${advanced ? 'lg:flex' : 'lg:hidden'} lg:w-72 lg:shrink-0`}>

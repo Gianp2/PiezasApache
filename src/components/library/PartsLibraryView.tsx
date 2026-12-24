@@ -1,3 +1,4 @@
+import {displayPreview} from '../../services/cad/displayPreview.ts';
 import React, { useState } from 'react';
 import { 
   Search, 
@@ -12,7 +13,7 @@ import {
   LayoutGrid, 
   List,
   Calendar,
-  Layers
+  Layers, Boxes
 } from 'lucide-react';
 import { Piece, LabelTemplate } from '../../types/index.ts';
 
@@ -71,10 +72,10 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-5">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-            Biblioteca de Piezas
+            Biblioteca de piezas
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Gestione planos procesados, geometrías vectoriales e histórico de rotulación técnica.
+            Encontrá y reutilizá las piezas que ya cargaste.
           </p>
         </div>
 
@@ -83,7 +84,7 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
           className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 rounded-lg transition-colors shadow-xs"
         >
           <FileUp className="w-4 h-4" />
-          <span>Añadir Nueva Pieza</span>
+          <span>Nueva pieza</span>
         </button>
       </div>
 
@@ -134,13 +135,11 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
 
       {/* Content Area */}
       {filteredPieces.length === 0 ? (
-        <div className="p-12 text-center bg-white dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800 space-y-3">
-          <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-            No se encontraron piezas que coincidan con la búsqueda.
-          </p>
-          <p className="text-xs text-neutral-500">
-            Intente cambiar los filtros o cargue un nuevo plano.
-          </p>
+        <div className="surface workspace-empty library-empty">
+          <span className="empty-icon"><Boxes size={30}/></span>
+          <h3>{pieces.length?'No encontramos coincidencias':'Tu biblioteca está vacía'}</h3>
+          <p>{pieces.length?'Probá otro código o cambiá los filtros.':'Cargá un plano para empezar a organizar tus piezas.'}</p>
+          {pieces.length?<button className="app-secondary" onClick={()=>{setSearchQuery('');setSelectedFormat('all')}}>Limpiar filtros</button>:<button className="app-primary" onClick={onOpenNewPiece}><FileUp size={17}/> Cargar pieza</button>}
         </div>
       ) : viewMode === 'grid' ? (
         /* Grid View */
@@ -148,16 +147,16 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
           {filteredPieces.map((p) => (
             <div
               key={p.id}
-              className="bg-white dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800 overflow-hidden flex flex-col hover:border-neutral-400 dark:hover:border-neutral-700 transition-colors"
+              className="piece-card bg-white dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800 overflow-hidden flex flex-col hover:border-neutral-400 dark:hover:border-neutral-700 transition-colors"
             >
               {/* Drawing Preview Area */}
               <div
                 onClick={() => onSelectPieceForEditor(p)}
-                className="h-44 bg-neutral-50 dark:bg-neutral-950 p-4 flex items-center justify-center border-b border-neutral-200 dark:border-neutral-800 cursor-pointer group"
+                className="drawing-card-preview h-44 p-4 flex items-center justify-center border-b border-neutral-200 dark:border-neutral-800 cursor-pointer group"
               >
                 <img
                   className="w-full h-full max-h-36 flex items-center justify-center text-neutral-800 dark:text-neutral-200 group-hover:scale-105 transition-transform [&>svg]:w-full [&>svg]:h-full"
-                  src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
+                  src={displayPreview(p.rawSvg,!!p.sourceDxf)} alt="Vista de pieza" data-piece-preview="true" />
               </div>
 
               {/* Body */}
@@ -256,7 +255,7 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
                       >
                         <img
                           className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-                          src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
+                          src={displayPreview(p.rawSvg,!!p.sourceDxf)} alt="Vista de pieza" data-piece-preview="true" />
                       </div>
                     </td>
                     <td className="py-2.5 px-4 font-mono font-bold text-neutral-900 dark:text-neutral-100">
@@ -308,7 +307,7 @@ export const PartsLibraryView: React.FC<PartsLibraryViewProps> = ({
                   >
                     <img
                       className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-                      src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
+                      src={displayPreview(p.rawSvg,!!p.sourceDxf)} alt="Vista de pieza" data-piece-preview="true" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">

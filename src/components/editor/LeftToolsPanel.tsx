@@ -83,7 +83,7 @@ export const LeftToolsPanel: React.FC<LeftToolsPanelProps> = ({
   };
 
   return (
-    <div className="w-full lg:w-72 bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-800 flex flex-col h-full overflow-y-auto">
+    <div className="editor-panel w-full lg:w-72 bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-800 flex flex-col h-full overflow-y-auto">
       
       {/* Panel Header */}
       <div className="p-4 border-b border-neutral-200 dark:border-neutral-800">

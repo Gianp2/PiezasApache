@@ -1,3 +1,4 @@
+import {displayPreview} from '../../services/cad/displayPreview.ts';
 import React, { useState, useRef } from 'react';
 import { 
   Upload, 
@@ -347,10 +348,10 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100 flex items-center gap-2.5">
             <FileCheck className="w-6 h-6 text-neutral-900 dark:text-neutral-100" />
-            <span>Importación Masiva de Formatos Mixtos</span>
+            <span>Importar lotes</span>
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Importá archivos de varios formatos en una sola operación. Revisá las vistas señaladas antes de exportar.
+            Cargá varias piezas a la vez, revisá los dibujos y prepará las etiquetas.
           </p>
         </div>
 
@@ -387,7 +388,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
             e.preventDefault();
             if (e.dataTransfer.files) handleFilesSelected(e.dataTransfer.files);
           }}
-          className="md:col-span-2 border-2 border-dashed border-neutral-300 dark:border-neutral-700 hover:border-neutral-500 dark:hover:border-neutral-500 rounded-xl p-8 bg-white dark:bg-neutral-900 text-center cursor-pointer transition-colors"
+          className="import-dropzone md:col-span-2 border-2 border-dashed border-neutral-300 dark:border-neutral-700 hover:border-neutral-500 dark:hover:border-neutral-500 rounded-xl p-8 bg-white dark:bg-neutral-900 text-center cursor-pointer transition-colors"
         >
           <input
             ref={fileInputRef}
@@ -400,7 +401,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
             <Upload className="w-6 h-6" />
           </div>
           <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-            Arrastre planos individuales o lotes mixtos aquí
+            Arrastrá los planos o seleccioná archivos
           </h3>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 max-w-md mx-auto">
             DXF, DWG, SolidWorks, SVG, PDF, imágenes, STL, OBJ, STEP, IGES y BREP.
@@ -578,7 +579,7 @@ export const BatchImportView: React.FC<BatchImportViewProps> = ({
                         {it.piece?.rawSvg ? (
                           <img
                             className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-                            src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(it.piece.rawSvg)} alt="Vista de pieza" data-piece-preview="true" />
+                            src={displayPreview(it.piece.rawSvg,!!it.piece.sourceDxf)} alt="Vista de pieza" data-piece-preview="true" />
                         ) : (
                           <span className="text-[9px] text-neutral-400 uppercase font-mono">
                             {it.fileName.split('.').pop()}

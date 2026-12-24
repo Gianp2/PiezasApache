@@ -232,15 +232,15 @@ export const PrintModal: React.FC<PrintModalProps> = ({
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="import-modal bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* Header */}
-        <div className="px-6 py-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+        <div className="modal-heading px-6 py-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Printer className="w-5 h-5 text-neutral-900 dark:text-neutral-100" />
             <div>
               <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
-                Imprimir Etiqueta Térmica
+                Imprimir etiqueta
               </h2>
               <p className="text-xs text-neutral-500">
                 Pieza: <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200">{piece.code}</span> · {template.widthMm} × {template.heightMm} mm

@@ -36,10 +36,10 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-5">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-            Plantillas de Rotulación
+            Plantillas de etiquetas
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Formatos estandarizados en milímetros con distribución fija para diferentes tamaños de etiqueta y líneas de producción.
+            Elegí una distribución y reutilizala en tus piezas.
           </p>
         </div>
 
@@ -48,7 +48,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
           className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 rounded-lg transition-colors shadow-xs"
         >
           <Plus className="w-4 h-4" />
-          <span>Crear Nueva Plantilla</span>
+          <span>Nueva plantilla</span>
         </button>
       </div>
 
@@ -63,26 +63,15 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                 : 'border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-700'
             }`}
           >
-            {/* Schematic Mockup Box */}
-            <div 
-              onClick={() => onSelectTemplate(tpl)}
-              className="h-44 bg-neutral-100 dark:bg-neutral-950 p-6 flex items-center justify-center border-b border-neutral-200 dark:border-neutral-800 cursor-pointer group"
-            >
-              <div 
-                style={{
-                  aspectRatio: `${tpl.widthMm} / ${tpl.heightMm}`,
-                  maxHeight: '140px',
-                  maxWidth: '240px'
-                }}
-                className="w-full bg-white shadow-md rounded-xs border border-neutral-300 relative p-2 overflow-hidden flex flex-col justify-between group-hover:scale-102 transition-transform"
-              >
-                <div className="flex flex-col items-center justify-center h-full gap-2 text-neutral-900">
-                  <LayoutTemplate className="w-8 h-8 text-neutral-400" />
-                  <span className="text-[9px] font-semibold text-center truncate max-w-full">{tpl.name}</span>
-                  <span className="text-[8px] text-neutral-500 text-center">{tpl.elements.filter(el => el.visible !== false).map(el => ({ drawing: 'Dibujo', name: 'Nombre', code: 'Código', barcode: 'Barras', qrcode: 'QR' } as Record<string,string>)[el.type] || 'Otro').join(' · ')}</span>
-                </div>
+            {/* Schematic preview of the actual saved layout, not printed artwork. */}
+            <button type="button" aria-label={`Editar plantilla ${tpl.name}`} onClick={()=>onSelectTemplate(tpl)} className="template-preview drawing-card-preview">
+              <div className="template-paper" style={{width:`${Math.min(220,120*tpl.widthMm/tpl.heightMm)}px`,height:`${Math.min(120,220*tpl.heightMm/tpl.widthMm)}px`}}>
+                {tpl.elements.filter(el=>el.visible!==false).map(el=>{
+                  const name=({drawing:'Dibujo',code:'Código',name:'Nombre',barcode:'Barras',qrcode:'QR',custom_text:'Texto',date:'Fecha',quantity:'Cantidad',line:'',rect_box:''} as Record<string,string>)[el.type]||'';
+                  return <div key={el.id} className={`template-element template-${el.type}`} style={{left:`${el.xMm/tpl.widthMm*100}%`,top:`${el.yMm/tpl.heightMm*100}%`,width:`${el.widthMm/tpl.widthMm*100}%`,height:`${el.heightMm/tpl.heightMm*100}%`}}>{name}</div>
+                })}
               </div>
-            </div>
+            </button>
 
             {/* Template Info */}
             <div className="p-4 flex-1 flex flex-col justify-between space-y-3">

@@ -136,10 +136,10 @@ export const PrinterSettingsView: React.FC<PrinterSettingsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-5">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-            Configuración de Impresora Zebra & Sistema
+            Impresora y configuración
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Conexión con Zebra Browser Print, emulación ZPL II, calibración térmica y copias de seguridad.
+            Administrá la conexión, los ajustes de impresión y tus copias de seguridad.
           </p>
         </div>
 
@@ -148,7 +148,7 @@ export const PrinterSettingsView: React.FC<PrinterSettingsViewProps> = ({
           className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-750 text-neutral-700 dark:text-neutral-300 transition-colors shadow-xs"
         >
           <RefreshCw className="w-3.5 h-3.5" />
-          <span>Sondear Impresoras</span>
+          <span>Buscar impresoras</span>
         </button>
       </div>
 
@@ -171,7 +171,7 @@ export const PrinterSettingsView: React.FC<PrinterSettingsViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-                    {zebraStatus.isAvailable ? 'Servicio Zebra Browser Print Detectado' : 'Zebra Browser Print No Detectado'}
+                    {zebraStatus.isAvailable ? 'Impresora disponible' : 'Impresora sin conexión'}
                   </h3>
                   <p className="text-xs text-neutral-500">
                     {zebraStatus.isAvailable 

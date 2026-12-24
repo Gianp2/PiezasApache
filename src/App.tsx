@@ -43,6 +43,7 @@ export default function App() {
   const [initializationError,setInitializationError]=useState(false);
   const [isInitialized, setIsInitialized] = useState<boolean>(false);
   const [currentView, setCurrentView] = useState<NavView>('dashboard');
+  useEffect(()=>{window.scrollTo(0,0)},[currentView]);
   const [pieces, setPieces] = useState<Piece[]>([]);
   const [templates, setTemplates] = useState<LabelTemplate[]>([]);
   const [printHistory, setPrintHistory] = useState<PrintJob[]>([]);
@@ -352,7 +353,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col w-full overflow-x-hidden">
+    <div className="app-shell min-h-screen text-neutral-900 dark:text-neutral-100 flex flex-col w-full">
       
       {/* Top Header */}
       <Header
@@ -365,7 +366,7 @@ export default function App() {
       />
 
       {/* Main Body Router */}
-      <main className="flex-1">
+      <main className={`app-main flex-1 ${currentView==='editor'?'editor-route':''}`}>
         {currentView === 'dashboard' && (
           <DashboardView
             pieces={pieces}

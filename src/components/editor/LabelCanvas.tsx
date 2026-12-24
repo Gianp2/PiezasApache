@@ -293,7 +293,7 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
       onTouchStart={handleContainerTouchStart}
       onTouchMove={handleContainerTouchMove}
       onTouchEnd={handleContainerTouchEnd}
-      className="relative flex-1 w-full min-h-[45vh] lg:min-h-0 h-full bg-neutral-100 dark:bg-neutral-950 flex flex-col items-center justify-center p-3 sm:p-6 overflow-auto select-none"
+      className="label-stage relative flex-1 w-full min-h-[45vh] lg:min-h-0 h-full flex flex-col items-center justify-center p-3 sm:p-6 overflow-auto select-none"
     >
       {/* Physical Space & Feasibility Warning Banner */}
       {warnings && warnings.length > 0 && (
@@ -386,7 +386,7 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
       )}
 
       {/* Self-contained Rulers + Label Sheet Container */}
-      <div className="relative flex flex-col items-center m-auto">
+      <div className="stage-sheet relative flex flex-col items-center m-auto">
         
         {/* Rulers + Canvas aligned wrapper */}
         <div className="relative pt-6 pl-7">
@@ -421,7 +421,7 @@ export const LabelCanvas: React.FC<LabelCanvasProps> = ({
                 : undefined,
               backgroundSize: `${10 * pxPerMm}px ${10 * pxPerMm}px`
             }}
-            className="relative bg-white shadow-xl border border-neutral-300 dark:border-neutral-600 rounded-xs overflow-hidden"
+            className="physical-label relative bg-white border border-neutral-300 dark:border-neutral-600 rounded-xs overflow-hidden"
           >
             {/* Safety Margin boundary guide (dashed line) */}
             <div
@@ -504,7 +504,7 @@ onClick={(e) => e.stopPropagation()}
         </div>
 
         {/* Real Dimension Label (e.g. "80 × 50 mm @ 203 DPI · Visualización 125%") */}
-        <div className="mt-2.5 text-center text-[11px] sm:text-xs font-mono text-neutral-500 dark:text-neutral-400">
+        <div className="canvas-caption mt-4 text-center text-[11px] sm:text-xs font-mono">
           {template.widthMm} × {template.heightMm} mm · {template.dpi || 203} DPI · Visualización {Math.round(zoom * 100)}%
         </div>
 
